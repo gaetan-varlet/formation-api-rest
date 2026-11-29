@@ -69,7 +69,7 @@ Par défaut, Spring Boot embarque Jackson uniquement pour le **JSON**. Pour expo
 ```
 
 :::tip[Alternative Spring Boot : `jackson-dataformat-xml`]
-En ajoutant la dépendance `com.fasterxml.jackson.dataformat:jackson-dataformat-xml`, Jackson sérialise automatiquement vos DTOs/Records **et vos listes** en XML sans avoir besoin d'ajouter `@XmlRootElement`.
+En ajoutant la dépendance `tools.jackson.dataformat:jackson-dataformat-xml`, Jackson sérialise automatiquement vos DTOs/Records **et vos listes** en XML sans avoir besoin d'ajouter `@XmlRootElement`.
 :::
 
 ## Paramètres de requête (`@RequestParam`)

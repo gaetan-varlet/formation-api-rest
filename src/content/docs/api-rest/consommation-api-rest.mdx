@@ -14,7 +14,7 @@ Au-delà des tests manuels via navigateur, Insomnia, Swagger ou `curl` (vus dans
   4. **Approche historique (legacy, à éviter en neuf)** : `HttpURLConnection` avec `InputStream`, **Jackson** (JSON) et **JAXB** (XML).
 
 :::tip[Pourquoi privilégier RestClient dans ce cours ?]
-Dans une application Spring Boot, `RestClient` remplace avantageusement `HttpClient` et les appels manuels à `ObjectMapper` : le code est beaucoup plus concis, lisible et s'intègre directement avec l'injection de dépendances Spring.
+Dans une application Spring Boot, `RestClient` remplace avantageusement `HttpClient` et les appels manuels à `JsonMapper` : le code est beaucoup plus concis, lisible et s'intègre directement avec l'injection de dépendances Spring.
 :::
 
 :::caution
@@ -103,7 +103,7 @@ public class Person {
 
 ## Avec Spring Boot : RestClient (recommandé)
 
-`RestClient` propose une API fluide et convertit automatiquement les objets Java en JSON (et inversement) via Jackson, sans avoir à manipuler `ObjectMapper` ou `InputStream` à la main.
+`RestClient` propose une API fluide et convertit automatiquement les objets Java en JSON (et inversement) via Jackson, sans avoir à manipuler `JsonMapper` ou `InputStream` à la main.
 
 ### Configuration du client HTTP
 
@@ -383,7 +383,8 @@ public static void requeteGetSynchroneXmlJson(String path) throws Exception {
         Person person = (Person) jc.createUnmarshaller().unmarshal(responseStream.body());
         System.out.println(person); // Person [firstName=John, lastName=Doe, city=San Jose, state=CA]
     } else if (contentType.contains("application/json")) {
-        ObjectMapper mapper = new ObjectMapper();
+        // En production, partager une instance static final : JsonMapper est thread-safe et coûteux à créer
+        JsonMapper mapper = new JsonMapper();
         Person person = mapper.readValue(responseStream.body(), Person.class);
         System.out.println(person); // Person [firstName=John, lastName=Doe, city=San Jose, state=CA]
     } else {
@@ -394,7 +395,8 @@ public static void requeteGetSynchroneXmlJson(String path) throws Exception {
   </TabItem>
   <TabItem label="POST synchrone">
 ```java
-ObjectMapper mapper = new ObjectMapper();
+// En production, partager une instance static final : JsonMapper est thread-safe et coûteux à créer
+JsonMapper mapper = new JsonMapper();
 Person person = new Person();
 person.setFirstName("Jean");
 person.setLastName("Dupont");
@@ -557,7 +559,7 @@ URL url = URI.create("https://mocktarget.apigee.net/json").toURL();
 HttpURLConnection connection = (HttpURLConnection) url.openConnection();
 connection.setRequestMethod("GET");
 InputStream response = connection.getInputStream();
-ObjectMapper mapper = new ObjectMapper();
+JsonMapper mapper = new JsonMapper();
 Person person = mapper.readValue(response, Person.class);
 connection.disconnect();
 System.out.println(person);
@@ -571,7 +573,7 @@ person.setFirstName("Jean");
 person.setLastName("Dupont");
 person.setCity("Paris");
 person.setState("FR");
-ObjectMapper mapper = new ObjectMapper();
+JsonMapper mapper = new JsonMapper();
 URL url = URI.create("https://jsonplaceholder.typicode.com/users").toURL();
 HttpURLConnection connection = (HttpURLConnection) url.openConnection();
 connection.setRequestMethod("POST");

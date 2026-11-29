@@ -79,12 +79,12 @@ Consommer le flux et écrire au fil de l'eau :
 @RequiredArgsConstructor
 public class VinService {
     private final VinRepository vinRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     @Transactional(readOnly = true) // Obligatoire pour maintenir le curseur JDBC ouvert
     public void streamVinsAsJson(OutputStream outputStream) throws IOException {
         // try-with-resources obligatoire : libère le curseur DB et la connexion du pool
         try (Stream<VinResponse> vinStream = vinRepository.streamAllDtos();
-             SequenceWriter seqWriter = objectMapper.writerFor(VinResponse.class).writeValuesAsArray(outputStream)) {
+             SequenceWriter seqWriter = jsonMapper.writerFor(VinResponse.class).writeValuesAsArray(outputStream)) {
             Iterator<VinResponse> iterator = vinStream.iterator();
             while (iterator.hasNext()) {
                 seqWriter.write(iterator.next()); // Écriture dans le buffer Jackson

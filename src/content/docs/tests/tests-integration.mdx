@@ -15,7 +15,7 @@ Contrairement aux tests unitaires isolés, un **test d'intégration** démarre l
 
 ### Quel client et quel mode choisir ?
 
-Avec Spring Boot 4, **`RestTestClient`** est l'outil recommandé : son API fluide est alignée sur `RestClient`, il sérialise directement les objets en JSON sans nécessiter `ObjectMapper` et s'utilise dans les deux modes ci-dessous (`MockMvc` reste couvert en alternative pour les projets existants) :
+Avec Spring Boot 4, **`RestTestClient`** est l'outil recommandé : son API fluide est alignée sur `RestClient`, il sérialise directement les objets en JSON sans nécessiter `JsonMapper` et s'utilise dans les deux modes ci-dessous (`MockMvc` reste couvert en alternative pour les projets existants) :
 
 :::tip[Par défaut : `WebEnvironment.MOCK` — `RestTestClient` ou `MockMvc`]
 - **Configuration :** un simple `@SpringBootTest` suffit *(inutile de préciser `webEnvironment = WebEnvironment.MOCK`, c'est la valeur par défaut)*.
@@ -209,7 +209,7 @@ void doitAjouterVin() {
 </TabItem>
 <TabItem label="MockMvc">
 
-*(Dans ce cas avec `MockMvc`, injectez aussi `ObjectMapper mapper` par constructeur pour sérialiser l'objet en JSON.)*
+*(Dans ce cas avec `MockMvc`, injectez aussi `JsonMapper mapper` par constructeur pour sérialiser l'objet en JSON.)*
 
 ```java
 @Test

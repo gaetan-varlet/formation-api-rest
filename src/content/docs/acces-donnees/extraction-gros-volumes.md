@@ -34,7 +34,7 @@ Accès direct via `jdbcClient`, **100 % indépendant de JPA/Hibernate** :
 ```java
 @Transactional(readOnly = true)
 public void streamJdbc(OutputStream os) throws IOException {
-    try (SequenceWriter writer = objectMapper.writerFor(VinResponse.class).writeValuesAsArray(os);
+    try (SequenceWriter writer = jsonMapper.writerFor(VinResponse.class).writeValuesAsArray(os);
          Stream<VinResponse> stream = jdbcClient
                  .sql("SELECT id, chateau, appellation, annee, prix FROM vin")
                  .query(VinResponse.class)

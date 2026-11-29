@@ -259,10 +259,14 @@ Jackson transforme cet objet JavaBean (ou une collection) en JSON :
 ```java title="CalculJacksonServlet.java"
 package servlet;
 
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @WebServlet("/calcul-jackson")
 public class CalculJacksonServlet extends HttpServlet {
+
+    // JsonMapper est coûteux à instancier et thread-safe : on le partage entre requêtes
+    private static final JsonMapper JSON_MAPPER = new JsonMapper();
+
     public void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         int nombre1 = Integer.parseInt(request.getParameter("nombre1"));
@@ -274,15 +278,14 @@ public class CalculJacksonServlet extends HttpServlet {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         PrintWriter out = response.getWriter();
-        ObjectMapper objectMapper = new ObjectMapper();
-        objectMapper.writeValue(out, calcul);
+        JSON_MAPPER.writeValue(out, calcul);
     }
 }
 ```
 
 Test : [http://localhost:8080/calcul-jackson?nombre1=3&nombre2=4](http://localhost:8080/calcul-jackson?nombre1=3&nombre2=4)
 
-> **Bilan à l'étape 5 :** on dispose bien d'une API JSON fonctionnelle, mais le code reste **très technique et répétitif** avec `HttpServlet` : il faut encore récupérer et convertir les paramètres à la main (`Integer.parseInt(request.getParameter(...))`), configurer manuellement `Content-Type` / UTF-8, ouvrir un `PrintWriter` et piloter `ObjectMapper` dans chaque servlet.
+> **Bilan à l'étape 5 :** on dispose bien d'une API JSON fonctionnelle, mais le code reste **très technique et répétitif** avec `HttpServlet` : il faut encore récupérer et convertir les paramètres à la main (`Integer.parseInt(request.getParameter(...))`), configurer manuellement `Content-Type` / UTF-8, ouvrir un `PrintWriter` et piloter `JsonMapper` dans chaque servlet.
 
   </TabItem>
 </Tabs>

@@ -21,9 +21,12 @@ import java.util.concurrent.CompletableFuture;
 import jakarta.xml.bind.JAXBContext;
 
 import model.Person;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 public class HttpRequestHttpClient {
+
+	// JsonMapper est coûteux à instancier et thread-safe : on le partage en constante
+	private static final JsonMapper JSON_MAPPER = new JsonMapper();
 
 	public static void main(String[] args) throws Exception {
 		// requeteGetSynchroneXmlJson("/xml");
@@ -55,8 +58,7 @@ public class HttpRequestHttpClient {
 			Person person = (Person) jc.createUnmarshaller().unmarshal(responseStream.body());
 			System.out.println(person); // Person [firstName=John, lastName=Doe, city=San Jose, state=CA]
 		} else if (contentType.contains("application/json")) {
-			ObjectMapper mapper = new ObjectMapper();
-			Person person = mapper.readValue(responseStream.body(), Person.class);
+			Person person = JSON_MAPPER.readValue(responseStream.body(), Person.class);
 			System.out.println(person); // Person [firstName=John, lastName=Doe, city=San Jose, state=CA]
 		} else {
 			throw new IllegalStateException("On veut du XML ou du JSON !");
@@ -64,13 +66,12 @@ public class HttpRequestHttpClient {
 	}
 
 	public static void requetePostSynchroneJson() throws IOException, InterruptedException {
-		ObjectMapper mapper = new ObjectMapper();
 		Person person = new Person();
 		person.setFirstName("Jean");
 		person.setLastName("Dupont");
 		person.setCity("Paris");
 		person.setState("FR");
-		String personJson = mapper.writeValueAsString(person);
+		String personJson = JSON_MAPPER.writeValueAsString(person);
 
 		HttpClient httpClient = HttpClient.newBuilder()
 				.proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080))).build();

@@ -13,9 +13,12 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 
 import model.Person;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 public class HttpRequestJava {
+
+	// JsonMapper est coûteux à instancier et thread-safe : on le partage en constante
+	private static final JsonMapper JSON_MAPPER = new JsonMapper();
 
 	public static void main(String[] args) throws Exception {
 		// requeteGetXml();
@@ -46,8 +49,7 @@ public class HttpRequestJava {
 		HttpURLConnection connection = (HttpURLConnection) url.openConnection();
 		connection.setRequestMethod("GET");
 		InputStream response = connection.getInputStream();
-		ObjectMapper mapper = new ObjectMapper();
-		Person person = mapper.readValue(response, Person.class);
+		Person person = JSON_MAPPER.readValue(response, Person.class);
 		connection.disconnect();
 		System.out.println(person);
 	}
@@ -61,14 +63,13 @@ public class HttpRequestJava {
 		person.setLastName("Dupont");
 		person.setCity("Paris");
 		person.setState("FR");
-		ObjectMapper mapper = new ObjectMapper();
 		URL url = URI.create("https://jsonplaceholder.typicode.com/users").toURL();
 		HttpURLConnection connection = (HttpURLConnection) url.openConnection();
 		connection.setRequestMethod("POST");
 		connection.setRequestProperty("Accept", "application/json");
 		connection.setRequestProperty("Content-Type", "application/json");
 		connection.setDoOutput(true);
-		mapper.writeValue(connection.getOutputStream(), person);
+		JSON_MAPPER.writeValue(connection.getOutputStream(), person);
 
 		InputStream response = connection.getInputStream();
 		try (BufferedReader reader = new BufferedReader(new InputStreamReader(response, Charset.defaultCharset()))) {
