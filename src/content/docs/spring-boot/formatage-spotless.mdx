@@ -95,9 +95,15 @@ Sous le capot, les systèmes d'exploitation n'utilisent pas les mêmes caractèr
 
 ### Pourquoi cela provoque des conflits sans configuration Git ?
 
-Sous Windows, Git est souvent installé avec l'option `core.autocrlf=true` : à chaque `git checkout`, Git reconvertit automatiquement les fichiers en `CRLF` sur le disque du développeur Windows, tandis qu'Ubuntu et les runners CI Linux restent en `LF`.
+Il faut bien distinguer **deux endroits** : ce qui est **enregistré dans le dépôt Git** (l'historique partagé) et ce qui est **écrit sur votre disque** (les fichiers lus par l'IDE et par Spotless).
 
-Si Spotless impose `<lineEndings>UNIX</lineEndings>` (`LF`) mais que Git sur Windows reconvertit les fichiers en `CRLF`, les développeurs Windows se retrouvent en permanence avec `mvn spotless:check` en échec sur des fichiers qu'ils n'ont même pas modifiés.
+Selon le réglage local `core.autocrlf` du poste, Git ne réagit pas de la même façon :
+
+| Configuration locale (sans `.gitattributes`) | Au `git commit` (disque → dépôt Git) | Au `git checkout` (dépôt Git → disque) | Conséquence avec Spotless (`UNIX` / `LF`) |
+| :--- | :--- | :--- | :--- |
+| **`core.autocrlf=true`** *(défaut Git for Windows)* | Convertit `CRLF` → `LF` : le dépôt reste propre en `LF` | Reconvertit `LF` → `CRLF` sur le disque Windows | **Échec permanent** de `mvn spotless:check` sur le poste Windows, même sur des fichiers non modifiés |
+| **`core.autocrlf=false`** *(ou option absente)* | Aucune conversion : enregistre tel quel (`LF` ou `CRLF`) | Aucune conversion : extrait tel quel | Si un éditeur Windows écrit en `CRLF`, le `CRLF` est commité dans Git → faux `git diff` entre postes et **échec en CI** |
+| **Avec `.gitattributes` (`eol=lf`)** *(recommandé)* | Convertit `CRLF` → `LF` (prioritaire sur `core.autocrlf`) | Garde **`LF`** sur le disque (Windows, Ubuntu et CI) | **Aucun conflit** : tout le monde lit et écrit en `LF` |
 
 ### La solution : associer `.gitattributes` et `<lineEndings>UNIX</lineEndings>`
 
@@ -113,7 +119,7 @@ Ajoutez un fichier **`.gitattributes`** à la racine du dépôt :
 *.cmd text eol=crlf
 ```
 
-Git sur Windows applique **`.gitattributes` en priorité sur `core.autocrlf`** : tous les postes (Windows comme Ubuntu) et la CI Linux travaillent ainsi exactement avec les mêmes fichiers en `LF`, sans conflit Spotless. Les IDE modernes sous Windows (IntelliJ IDEA, VS Code, Eclipse) gèrent `LF` nativement.
+Git applique **`.gitattributes` en priorité sur `core.autocrlf`** et cette règle est **versionnée avec le projet** (contrairement aux réglages locaux du poste) : tous les postes (Windows comme Ubuntu) et la CI Linux travaillent ainsi exactement avec les mêmes fichiers en `LF`, sans conflit Spotless. Grâce à `text=auto`, Git détecte automatiquement les fichiers binaires (images, PDF, archives…) et ne normalise que les fichiers texte. Les IDE modernes sous Windows (IntelliJ IDEA, VS Code, Eclipse) gèrent `LF` nativement.
 
 :::note[Migrer un dépôt existant déjà en `CRLF`]
 Si les fichiers historiques du dépôt sont encore en `CRLF`, normalisez-les en une seule fois dans un commit dédié juste après avoir ajouté `.gitattributes`. L'option `--renormalize` de `git add` demande à Git de réappliquer `.gitattributes` sur tous les fichiers déjà suivis (`.` désignant tout le dépôt) afin de repasser leur contenu en `LF` :
@@ -125,7 +131,7 @@ git add --renormalize .
 mvn spotless:apply
 ```
 
-Pensez ensuite à référencer le hash de ce commit dans `.git-blame-ignore-revs` (voir l'encadré en bas de page).
+*(Si l'historique Git était déjà en `LF` grâce à `core.autocrlf=true`, seuls les fichiers réellement modifiés par Spotless apparaîtront dans le commit.)* Pensez ensuite à référencer le hash de ce commit dans `.git-blame-ignore-revs` (voir l'encadré en bas de page).
 :::
 
 ## Utilisation au quotidien
