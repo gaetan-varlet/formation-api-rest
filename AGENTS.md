@@ -70,7 +70,20 @@ Ce dépôt est un **support de formation statique**, pas un portail sur mesure c
 
 ---
 
-## 6. Vérifications avant livraison
+## 6. Mise à jour des dépendances
+
+- **Vérification proactive (sans gaspiller de ressources) :** lors d'une session impliquant des modifications dans le dépôt (au maximum **une fois par session**, jamais sur une simple question), vérifier localement la date du dernier commit touchant `pnpm-lock.yaml` via `git log -1 --format=%ci -- pnpm-lock.yaml`.
+  - Si elle date de **moins de 72 h** : ne rien faire (aucun appel réseau).
+  - Si elle date de **plus de 72 h** (ou sur demande explicite) : lancer `pnpm outdated`.
+- **Si des mises à jour sont disponibles :**
+  1. Pour les **mises à jour mineures / patchs** (compatibles avec `package.json`) : appliquer `pnpm update` puis lancer `pnpm build` pour valider le build complet.
+  2. Pour les **mises à jour majeures** (risque de *breaking changes*) : les signaler à l'utilisateur sans les appliquer automatiquement.
+  3. Préparer un **commit dédié** (ex. `chore(deps): mise à jour des dépendances`), séparé des autres modifications.
+  4. **Avant de commiter, demander à l'utilisateur de vérifier** (ex. via `pnpm preview` / `pnpm dev`) qu'il n'y a aucune régression visuelle ou fonctionnelle — **en précisant les paquets mis à jour (ancienne → nouvelle version), la nature des changements et les points prioritaires à contrôler** — **sauf** si l'absence de régression peut être garantie avec certitude sans vérification humaine (ex. correctif patch interne vérifié par build et contrôle du rendu généré).
+
+---
+
+## 7. Vérifications avant livraison
 
 1. Vérifier qu'aucun dossier ne contient à la fois `page.md` et `page.mdx`.
 2. Exécuter `pnpm build` dans le répertoire du dépôt et vérifier que toutes les pages compilent sans erreur.
@@ -78,7 +91,7 @@ Ce dépôt est un **support de formation statique**, pas un portail sur mesure c
 
 ---
 
-## 7. Messages de commit
+## 8. Messages de commit
 
 - Utiliser le format **Conventional Commits** en français (`feat(scope): ...`, `fix(scope): ...`, `docs: ...`, `refactor: ...`, `chore: ...`).
 - Formuler les descriptions avec un **nom** plutôt qu'un verbe à l'infinitif (ex. `ajout de ...`, `simplification de ...`, `correction de ...`).
