@@ -83,4 +83,4 @@ Pour personnaliser la bannière affichée dans la console au démarrage de Sprin
 - Créez un fichier **`banner.txt`** dans `src/main/resources/`.
 - Vous pouvez générer le texte ASCII sur [Text to ASCII Art Generator (TAAG)](http://patorjk.com/software/taag/#p=display&f=Graceful&t=Youpi).
 
-*(Le packaging en JAR exécutable, la gestion des environnements et profils ainsi que l'inspection des propriétés au démarrage sont détaillés dans [Packaging et configuration par environnement](/formation-api-rest/deploiement/packaging-environnements/).)*
+*(Le packaging en JAR exécutable ainsi que la gestion des environnements et profils sont détaillés dans [Packaging et configuration par environnement](/formation-api-rest/deploiement/packaging-environnements/).)*
