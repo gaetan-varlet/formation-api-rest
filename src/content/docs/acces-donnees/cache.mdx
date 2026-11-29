@@ -4,26 +4,59 @@ title: "Cache applicatif (Spring Cache)"
 
 import { Steps } from '@astrojs/starlight/components';
 
-Le cache applicatif permet d'éviter de répéter des traitements ou des requêtes coûteuses en mémorisant le résultat d'un appel selon ses paramètres.
+Le cache applicatif permet d'éviter de répéter des traitements ou des requêtes coûteuses en mémorisant le résultat d'un appel selon ses paramètres. Contrairement au **cache L1 Hibernate** *(automatique et limité à une seule transaction)*, le cache Spring (`@Cacheable`) est **partagé entre les requêtes HTTP**.
 
-## Principe et limites
+## Quand utiliser un cache (et ses limites)
 
-Sans configuration supplémentaire, Spring Boot fournit un cache simple en mémoire basé sur une `ConcurrentHashMap` (pratique pour démarrer, mais sans expiration *TTL* ni limite de taille — en production, on le remplace généralement par **Caffeine** en local ou **Redis** en cache distribué).
+**Sauf cas particulier, une application à faible trafic n'a pas besoin de cache applicatif :** il ajoute de la complexité et des risques de données obsolètes là où une base bien indexée et un code propre suffisent largement. Avant d'envisager un cache, commencez toujours par **optimiser** vos **requêtes SQL** (index, projections DTO, suppression des N+1) ainsi que votre **code Java**.
+
+Le cache devient pertinent lorsque ces **3 conditions** sont réunies :
+- **Goulot avéré ou coût élevé :** application à fort trafic avec des temps de réponse encore insuffisants malgré les optimisations déjà réalisées, ou appels coûteux vers un service externe ;
+- **Données relativement stables :** référentiels, paramètres ou agrégats qui évoluent peu au regard du nombre de lectures ;
+- **Tolérance à un léger décalage :** le métier accepte qu'une donnée reste potentiellement décalée de quelques secondes ou minutes par rapport à la base.
 
 :::caution[Limites et risques d'invalidation]
-La gestion de l'invalidation d'un cache en mémoire devient complexe dès que les données évoluent en dehors du chemin d'appel :
-- **Plusieurs instances de l'API** (par exemple plusieurs pods Kubernetes) : chaque instance possède son propre cache mémoire indépendant, ce qui provoque des incohérences.
-- **Partage de la base de données :** une mise à jour effectuée par un autre service ou un batch applicatif ne rafraîchit pas le cache en mémoire de votre API.
-- **Intervention manuelle en base :** un script SQL exécuté directement sur la base rend les données en cache obsolètes.
+La gestion de l'invalidation d'un cache devient complexe dès que les données évoluent en dehors du chemin d'appel :
+- **Plusieurs instances de l'API** *(par exemple plusieurs pods Kubernetes)* : avec un cache en mémoire locale, chaque instance possède son propre cache indépendant — un `@CacheEvict` n'invalide que le pod qui reçoit la requête d'écriture, ce qui provoque des incohérences entre pods.
+- **Partage de la base de données :** une mise à jour effectuée par un autre service ou un batch applicatif ne rafraîchit pas le cache de votre API.
+- **Intervention manuelle en base :** un script SQL exécuté directement sur la base rend les données en cache obsolètes jusqu'à leur expiration.
 :::
+
+## Cache local (Caffeine) vs cache distribué (Redis)
+
+Sans fournisseur dédié, Spring Boot utilise par défaut une simple `ConcurrentHashMap` en mémoire — utile pour un prototype, mais **à proscrire en production** car elle n'a ni expiration (*TTL*) ni limite de taille (risque d'`OutOfMemoryError`).
+
+En pratique, le choix se fait entre un **cache local** (**Caffeine**) et un **cache distribué** (**Redis / Valkey**) selon l'architecture et les limites ci-dessus :
+
+| Critère | `ConcurrentHashMap` *(défaut)* | **Caffeine** *(cache local)* | **Redis / Valkey** *(cache distribué)* |
+| :--- | :--- | :--- | :--- |
+| **Où vivent les données ?** | RAM de chaque JVM | RAM de chaque JVM | Serveur externe partagé par tous les pods |
+| **TTL & taille maximale** | Aucun *(risque OOM)* | Oui (`maximumSize`, `expireAfterWrite`…) | Oui (`TTL`, politiques d'éviction) |
+| **Latence & simplicité** | Quasi nulle (en mémoire), 0 infra | Quasi nulle (en mémoire), 0 infra | Appel réseau (~1 ms), brique d'infra à opérer |
+| **Multi-pods Kubernetes** | Incohérent entre pods | **Incohérent entre pods** *(dérive jusqu'au TTL)* | **Cohérent** *(tous les pods lisent et invalident le même cache)* |
+| **BDD partagée / script SQL** | Non détecté | **Non détecté** | **Non détecté** *(sauf si le tiers invalide aussi Redis)* |
+
+**En pratique :**
+- Gardez **Caffeine** si vous n'avez qu'une seule instance ou si un court décalage entre pods (borné par un *TTL* adapté, par exemple sur un référentiel) est acceptable : zéro latence réseau et aucune infrastructure à maintenir.
+- Passez à **Redis** si plusieurs pods doivent partager exactement le même état ou qu'une invalidation (`@CacheEvict` / `@CachePut`) doit être visible immédiatement par toutes les instances.
+- Dans tous les cas, **ni Caffeine ni Redis** ne voient une modification directe en base par un autre outil : seul un *TTL* court borne la durée de désynchronisation.
 
 ## Mise en place
 
 <Steps>
 
-1. **Activer le mécanisme de cache avec `@EnableCaching`**
+1. **Ajouter le starter cache dans `pom.xml`**
 
-   *(Ajoutez éventuellement `spring-boot-starter-cache` dans `pom.xml` pour l'auto-configuration de fournisseurs comme Caffeine ou Redis.)*
+   Depuis **Spring Boot 4** (modularisation des auto-configurations), `spring-boot-starter-cache` est **indispensable** pour auto-configurer le `CacheManager`, même pour le cache mémoire par défaut :
+
+   ```xml title="pom.xml"
+   <dependency>
+       <groupId>org.springframework.boot</groupId>
+       <artifactId>spring-boot-starter-cache</artifactId>
+   </dependency>
+   ```
+
+2. **Activer le mécanisme de cache avec `@EnableCaching`**
 
    ```java title="FormationApiRestApplication.java"
    @SpringBootApplication
@@ -36,7 +69,7 @@ La gestion de l'invalidation d'un cache en mémoire devient complexe dès que le
    }
    ```
 
-2. **Annoter la méthode à mettre en cache avec `@Cacheable`**
+3. **Annoter la méthode à mettre en cache avec `@Cacheable`**
 
    ```java title="CalculService.java"
    @Slf4j
@@ -52,7 +85,7 @@ La gestion de l'invalidation d'un cache en mémoire devient complexe dès que le
    }
    ```
 
-3. **Appeler le service depuis un contrôleur**
+4. **Appeler le service depuis un contrôleur**
 
    ```java title="CalculController.java"
    @Slf4j
@@ -83,19 +116,77 @@ La gestion de l'invalidation d'un cache en mémoire devient complexe dès que le
 Comme `@Transactional`, `@Cacheable` repose sur un **proxy Spring** : si une méthode de `CalculService` appelle directement `this.longService(...)`, le cache est contourné. L'appel doit passer par un autre bean (comme `CalculController`).
 :::
 
+### Passer à Caffeine (TTL et taille maximale)
+
+Pour remplacer la `ConcurrentHashMap` par **Caffeine** sans modifier votre code Java, ajoutez la dépendance et configurez une spécification dans `application.properties` (Spring Boot bascule automatiquement sur `CaffeineCacheManager`) :
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>com.github.ben-manes.caffeine</groupId>
+    <artifactId>caffeine</artifactId>
+</dependency>
+```
+
+```properties title="src/main/resources/application.properties"
+# 500 clés max par cache, expirées 10 minutes après écriture
+spring.cache.caffeine.spec=maximumSize=500,expireAfterWrite=10m
+```
+
+**Comment fonctionne cette configuration sous le capot ?**
+
+- **Stockage :** Caffeine stocke les données **en RAM dans la JVM**, dans une structure proche d'une `ConcurrentHashMap` enrichie d'un algorithme d'éviction. Chaque cache nommé (`"longService"`, `"vins"`…) dispose de sa propre table en mémoire et de son propre quota.
+- **`maximumSize=500` (nombre maximal de clés / entrées par cache) :**
+  - Dans l'exemple `longService(int number)`, chaque valeur distincte de `number` (`4`, `5`, `6`…) crée **1 entrée**. Au 501e nombre différent, Caffeine évince automatiquement les entrées les moins utilisées récemment pour rester sous la limite de `500`.
+  - **Ordres de grandeur pour dimensionner `maximumSize` :**
+    - Méthode `GET` sans paramètre *(ex. `findAllPays()`)* : **1 seule clé** est créée en cache → `maximumSize=1` suffit *(attention toutefois à la taille mémoire de la liste stockée)*.
+    - Référentiel borné *(pays, départements, codes NAF)* : taille du référentiel (**`100` à `500`**).
+    - Entités consultées par identifiant *(`getById(id)`)* : **`1 000` à `10 000`** selon le poids de chaque objet et la RAM allouée au pod.
+  - Note : `spring.cache.caffeine.spec` s'applique uniformément à **tous** les caches ; pour définir des tailles ou durées différentes par cache, déclarez un `@Bean CacheManager` en Java.
+- **`expireAfterWrite=10m` (durée de vie après écriture) :**
+  - Chaque entrée devient obsolète **10 minutes après son écriture** (mise en cache initiale ou mise à jour via `@CachePut`). Passé ce délai, elle n'est plus jamais renvoyée : l'appel suivant réexécute la méthode.
+  - Caffeine supprime les entrées expirées **au fil des lectures/écritures suivantes** (nettoyage paresseux et incrémental, sans thread d'arrière-plan tournant en boucle).
+  - *Variante :* `expireAfterAccess=10m` réinitialise le compteur à chaque lecture — utile pour un cache de session, mais risqué pour des données qui changent en base car une entrée très consultée n'expire jamais.
+
 ## Invalider ou mettre à jour le cache
 
-Pour garder le cache cohérent lors d'une écriture, Spring propose deux autres annotations complémentaires :
+Pour garder le cache cohérent lors d'une écriture depuis votre API, Spring propose deux annotations complémentaires à `@Cacheable` :
 
-- **`@CacheEvict`** : supprime une entrée (ou tout le cache avec `allEntries = true`) lors d'une modification ou suppression.
-- **`@CachePut`** : exécute toujours la méthode et met à jour le cache avec la nouvelle valeur retournée.
+- **`@CacheEvict`** : **supprime** une entrée (ou tout le cache avec `allEntries = true`). À utiliser sur un `DELETE` ou sur une opération qui affecte plusieurs entrées.
+- **`@CachePut`** : **exécute toujours la méthode** et **remplace la valeur en cache** par son résultat. À la différence d'un `@CacheEvict` sur un `PUT`, le cache reste immédiatement chaud : le `GET` suivant ne refait pas de requête SQL.
 
-```java
-@CacheEvict(value = "vins", key = "#id")
-public void deleteById(Long id) {
-    vinRepository.deleteById(id);
+```java title="VinService.java"
+@Service
+@RequiredArgsConstructor
+public class VinService {
+
+    private final VinRepository vinRepository;
+
+    // 1. Lecture : lit le cache "vins" pour la clé id ; sinon interroge la BDD et met en cache
+    @Cacheable(value = "vins", key = "#id")
+    public Vin getById(Long id) {
+        return vinRepository.findById(id).orElseThrow();
+    }
+
+    // 2. Mise à jour : exécute la méthode et met directement à jour l'entrée #id dans "vins"
+    @CachePut(value = "vins", key = "#id")
+    public Vin update(Long id, VinRequest dto) {
+        Vin vin = vinRepository.findById(id).orElseThrow();
+        vin.setChateau(dto.chateau());
+        vin.setPrix(dto.prix());
+        return vinRepository.save(vin);
+    }
+
+    // 3. Suppression : supprime l'entrée #id (ou allEntries = true pour vider tout le cache "vins")
+    @CacheEvict(value = "vins", key = "#id")
+    public void deleteById(Long id) {
+        vinRepository.deleteById(id);
+    }
 }
 ```
+
+:::note[Contrainte de `@CachePut` : même type de retour, même clé]
+La méthode annotée `@CachePut` doit cibler **le même nom de cache** (`"vins"`), **la même clé** (`key = "#id"`) et retourner **le même type** (`Vin`) que la méthode `@Cacheable` associée, sinon le `GET` suivant obtiendra un `ClassCastException` ou une donnée incohérente.
+:::
 
 ## Pour aller plus loin
 
