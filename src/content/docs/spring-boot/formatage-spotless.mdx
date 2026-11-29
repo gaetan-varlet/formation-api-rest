@@ -8,29 +8,44 @@ Sans règle outillée dans le projet, chaque développeur formate le code selon 
 
 - **Relectures de Merge Requests (MR) simplifiées :** les `git diff` ne montrent que les vraies modifications fonctionnelles ou techniques, sans être pollués par des dizaines de lignes reformatées par l'IDE d'un autre développeur.
 - **Zéro débat de style en équipe :** les conventions sont versionnées dans `pom.xml` et appliquées automatiquement par une seule commande Maven.
-- **Cohérence globale :** permet de formater le code Java, l'ordre des imports, le `pom.xml`, et même d'autres fichiers texte du dépôt (`.md`, `.gitignore`…).
+- **Cohérence globale :** permet de formater le code Java, l'ordre des imports, le `pom.xml`, les scénarios Cucumber (`.feature`) et d'autres fichiers texte du dépôt (`.md`, `.gitignore`…).
 
 ## Configuration dans `pom.xml`
 
-Ajoutez les versions dans `<properties>` puis le plugin `spotless-maven-plugin` dans `<build><plugins>` :
+Ajoutez la version du plugin dans `<properties>` puis le plugin `spotless-maven-plugin` dans `<build><plugins>` :
 
 ```xml title="pom.xml"
 <properties>
-    <spotless-maven-plugin.version>3.11.0</spotless-maven-plugin.version>
-    <googleJavaFormat.version>2.0.0</googleJavaFormat.version>
+    <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
 </properties>
 ```
 
 ```xml title="pom.xml"
+<!-- Formatage automatique du code (Java, pom.xml, scénarios Cucumber, Markdown) -->
 <plugin>
     <groupId>com.diffplug.spotless</groupId>
     <artifactId>spotless-maven-plugin</artifactId>
     <version>${spotless-maven-plugin.version}</version>
     <configuration>
         <lineEndings>UNIX</lineEndings>
+        <!-- Formatage des fichiers texte (saut de ligne final et indentation à 2 espaces) — optionnel -->
+        <formats>
+            <format>
+                <includes>
+                    <include>*.md</include>
+                    <include>.gitignore</include>
+                </includes>
+                <endWithNewline />
+                <indent>
+                    <spaces>true</spaces>
+                    <spacesPerTab>2</spacesPerTab>
+                </indent>
+            </format>
+        </formats>
+        <!-- Formatage Java : style AOSP (4 espaces), annotations de type et tri des imports -->
         <java>
             <googleJavaFormat>
-                <version>${googleJavaFormat.version}</version>
+                <!-- Version gérée par défaut par Spotless selon le JDK (suivie via Renovate) -->
                 <style>AOSP</style>
                 <reflowLongStrings>true</reflowLongStrings>
             </googleJavaFormat>
@@ -40,6 +55,7 @@ Ajoutez les versions dans `<properties>` puis le plugin `spotless-maven-plugin` 
                 <order>\#fr.insee,\#,java,jakarta,javax,org,com,fr,fr.insee,</order>
             </importOrder>
         </java>
+        <!-- Formatage et tri des sections du pom.xml (conservation des tabulations avec -1) -->
         <pom>
             <includes>
                 <include>pom.xml</include>
@@ -50,15 +66,67 @@ Ajoutez les versions dans `<properties>` puis le plugin `spotless-maven-plugin` 
                 <nrOfIndentSpace>-1</nrOfIndentSpace>
             </sortPom>
         </pom>
+        <!-- Formatage des scénarios Cucumber (indentation et alignement des tableaux) — optionnel -->
+        <gherkin>
+            <includes>
+                <include>src/test/resources/**/*.feature</include>
+            </includes>
+            <gherkinUtils>
+                <indentWithSpaces>2</indentWithSpaces>
+            </gherkinUtils>
+        </gherkin>
     </configuration>
 </plugin>
 ```
 
+- **`<googleJavaFormat>` sans `<version>` explicite :** Spotless sélectionne automatiquement la version adaptée au JDK du projet. Avantage concret : lorsque **Renovate** met à jour `spotless-maven-plugin`, `google-java-format` suit automatiquement sans nécessiter de règle Renovate spécifique (les propriétés placées dans `<configuration>` d'un plugin ne sont pas détectées par le manager Maven standard de Renovate).
 - **`<style>AOSP</style>` :** applique une indentation de **4 espaces** (plus familière sur IntelliJ/Eclipse/VS Code que le style `GOOGLE` par défaut à 2 espaces), et `<reflowLongStrings>true</reflowLongStrings>` découpe proprement les chaînes trop longues.
-- **`<formatAnnotations />` :** corrige la mise en forme des annotations de type Java (par exemple `List<@Valid VinRequest>`).
+- **`<formatAnnotations />` :** corrige la mise en forme des annotations de type Java (par exemple `@NotBlank(...) String objet` sur la même ligne plutôt qu'un saut de ligne inutile, ou `List<@NonNull String>`).
 - **`<importOrder>` :** regroupe et trie les imports de façon déterministe (ici en plaçant les packages `fr.insee` dans un groupe dédié).
-- **`<lineEndings>UNIX</lineEndings>` :** évite les faux écarts entre postes développeurs Windows (`CRLF`) et runners CI Linux (`LF`).
-- **`<pom><sortPom>` :** trie et formate le `pom.xml` (`<nrOfIndentSpace>-1</nrOfIndentSpace>` conserve les tabulations). *(Un bloc `<formats>` permet aussi d'appliquer des règles d'indentation et de saut de ligne final à d'autres fichiers comme `.md` ou `.gitignore`.)*
+- **`<pom><sortPom>` :** trie et formate le `pom.xml` (`<nrOfIndentSpace>-1</nrOfIndentSpace>` conserve les tabulations).
+- **`<gherkin><gherkinUtils>` *(optionnel)* :** si le projet utilise Cucumber, formate les fichiers `.feature` (indentation à 2 espaces, espacement des scénarios et **alignement automatique des tableaux** `| col1 | col2 |`).
+- **Encodage `UTF-8` :** inutile de le préciser dans Spotless, car `UTF-8` est déjà l'encodage par défaut de Java (depuis Java 18) et de Spotless.
+
+## Compatibilité Windows / Linux (fins de lignes `LF` et `.gitattributes`)
+
+Sous le capot, les systèmes d'exploitation n'utilisent pas les mêmes caractères pour marquer la fin d'une ligne :
+- **Linux (Ubuntu) et macOS** utilisent **`LF`** (*Line Feed*, `\n`).
+- **Windows** utilise historiquement **`CRLF`** (*Carriage Return + Line Feed*, `\r\n`).
+
+### Pourquoi cela provoque des conflits sans configuration Git ?
+
+Sous Windows, Git est souvent installé avec l'option `core.autocrlf=true` : à chaque `git checkout`, Git reconvertit automatiquement les fichiers en `CRLF` sur le disque du développeur Windows, tandis qu'Ubuntu et les runners CI Linux restent en `LF`.
+
+Si Spotless impose `<lineEndings>UNIX</lineEndings>` (`LF`) mais que Git sur Windows reconvertit les fichiers en `CRLF`, les développeurs Windows se retrouvent en permanence avec `mvn spotless:check` en échec sur des fichiers qu'ils n'ont même pas modifiés.
+
+### La solution : associer `.gitattributes` et `<lineEndings>UNIX</lineEndings>`
+
+Ajoutez un fichier **`.gitattributes`** à la racine du dépôt :
+
+```text title=".gitattributes"
+# Uniformise les fins de lignes en LF sur tous les OS (Windows, macOS, Linux)
+# afin d'éviter les faux diffs Git et les conflits Spotless entre postes.
+* text=auto eol=lf
+
+# Les scripts Windows doivent conserver des fins de lignes CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+```
+
+Git sur Windows applique **`.gitattributes` en priorité sur `core.autocrlf`** : tous les postes (Windows comme Ubuntu) et la CI Linux travaillent ainsi exactement avec les mêmes fichiers en `LF`, sans conflit Spotless. Les IDE modernes sous Windows (IntelliJ IDEA, VS Code, Eclipse) gèrent `LF` nativement.
+
+:::note[Migrer un dépôt existant déjà en `CRLF`]
+Si les fichiers historiques du dépôt sont encore en `CRLF`, normalisez-les en une seule fois dans un commit dédié juste après avoir ajouté `.gitattributes`. L'option `--renormalize` de `git add` demande à Git de réappliquer `.gitattributes` sur tous les fichiers déjà suivis (`.` désignant tout le dépôt) afin de repasser leur contenu en `LF` :
+
+```bash
+# Réapplique .gitattributes (conversion CRLF -> LF) dans l'index Git sur tout le dépôt
+git add --renormalize .
+# Aligne les fichiers Java, pom.xml et .feature selon les règles Spotless
+mvn spotless:apply
+```
+
+Pensez ensuite à référencer le hash de ce commit dans `.git-blame-ignore-revs` (voir l'encadré en bas de page).
+:::
 
 ## Utilisation au quotidien
 
@@ -105,18 +173,19 @@ Il est techniquement possible d'exécuter Spotless automatiquement pendant `mvn 
 En pratique, cette approche **fait perdre en lisibilité** dans le pipeline : si `mvn verify` échoue, on ne sait pas d'un coup d'œil s'il s'agit d'un test en échec ou d'un simple oubli de formatage, et l'erreur arrive plus tard dans le pipeline.
 
 :::tip[Adopter Spotless sur un projet existant sans polluer `git blame`]
-Si vous ajoutez Spotless sur un projet contenant déjà beaucoup de code, exécutez `mvn spotless:apply` dans **un seul commit dédié** uniquement au reformatage, puis référencez le hash SHA de ce commit dans un fichier **`.git-blame-ignore-revs`** à la racine du dépôt :
+Si vous ajoutez Spotless sur un projet contenant déjà beaucoup de code (ou lors d'un passage de `CRLF` à `LF`), exécutez `mvn spotless:apply` dans **un seul commit dédié** uniquement au reformatage, puis créez un fichier **`.git-blame-ignore-revs`** à la racine du dépôt contenant le hash SHA de ce commit :
 
 ```text title=".git-blame-ignore-revs"
 # Reformatage initial Spotless
 a1b2c3d4e5f6...
 ```
 
-GitLab/GitHub le prennent en charge automatiquement, et en local il suffit d'exécuter :
+- **Sur GitLab / GitHub :** le fichier est pris en compte automatiquement dans la vue *Blame* de l'interface web.
+- **En local :** pour que la commande `git blame` (et les vues équivalentes comme *Annotate* dans IntelliJ ou GitLens dans VS Code) ignorent aussi ce commit sur votre poste, exécutez **une seule fois** la commande suivante dans un terminal **à la racine du dépôt cloné** :
 
 ```bash
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-`git blame` continuera ainsi d'afficher les auteurs d'origine plutôt que le commit de reformatage. *(Alternative progressive : l'option `<ratchetFrom>origin/main</ratchetFrom>` dans Spotless ne vérifie et ne formate que les fichiers modifiés par rapport à la branche cible.)*
+Cette configuration s'enregistre uniquement dans le `.git/config` local de ce clone (n'utilisez pas `--global`, sinon `git blame` échouerait sur vos autres dépôts qui ne possèdent pas ce fichier).
 :::
