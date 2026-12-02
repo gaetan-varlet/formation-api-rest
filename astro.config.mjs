@@ -215,6 +215,10 @@ export default defineConfig({
 						{ slug: 'tests/tests-integration' },
 						{ slug: 'tests/cucumber' },
 						{ slug: 'tests/api-externes' },
+						{
+							slug: 'tests/tests-contrats',
+							badge: { text: 'À tester', variant: 'caution' },
+						},
 						{ slug: 'tests/horloge-temps' },
 						{
 							slug: 'tests/bdd-tests',

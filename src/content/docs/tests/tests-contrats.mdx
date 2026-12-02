@@ -1,0 +1,190 @@
+---
+title: "Tests de contrat entre services"
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+:::caution[Page à tester et à compléter]
+Cette page pose les principes et des pistes d'outillage (`oasdiff`, Pact, Spring Cloud Contract) pour les tests de contrat, mais **les exemples ci-dessous n'ont pas encore été testés en conditions réelles** : ils restent à éprouver, préciser et compléter (notamment sur la mise en œuvre en GitLab CI et le partage des contrats entre dépôts).
+:::
+
+:::note[À ne pas mettre en place sur tous les projets]
+Le test de contrat est un outil ciblé qui a un coût de mise en place et de maintenance. Il est **inutile ou surdimensionné** si :
+- votre front-end et votre back-end sont maintenus par la **même équipe** (la communication directe + la spécification OpenAPI suffisent) ;
+- vous consommez une **API tierce dont vous ne contrôlez pas la CI** (un partenaire externe ne rejouera jamais vos contrats dans son pipeline) ;
+- votre application est un monolithe autonome.
+
+En revanche, il devient **très rentable** lorsque votre SI est découpé en **plusieurs microservices ou services** maintenus par des **équipes différentes** qui livrent indépendamment sans se synchroniser sur chaque modification — et que ces changements provoquent des régressions en recette ou en production.
+:::
+
+## Le problème : la dérive des bouchons (*mocks*)
+
+Dans une architecture de services, un **Consommateur** (un autre microservice back-end **ou** un front-end) et un **Fournisseur** (l'API appelée) doivent pouvoir exécuter leur CI de façon autonome. Comme vu dans [Tests avec APIs externes](/formation-api-rest/tests/api-externes/), le consommateur simule donc l'API appelée avec un bouchon HTTP (WireMock, `HttpServer`…).
+
+Le risque apparaît dès que les équipes évoluent séparément :
+1. L'équipe du **Fournisseur** renomme un champ (`prix` → `tarif`), change un type (`String` → `Integer`) ou modifie un code HTTP, tout en mettant à jour ses propres tests.
+2. Les tests du **Consommateur** continuent de passer au vert… parce qu'ils interrogent son ancien bouchon HTTP figé.
+3. L'incompatibilité n'est découverte que tardivement, en recette ou en production.
+
+Le **test de contrat** résout ce problème sans imposer d'environnement commun ni de *Integrated Tests* lents : il garantit que le format d'échange attendu par les consommateurs reste respecté par le code réel du fournisseur à chaque *Merge Request*.
+
+![Flux d'un test de contrat entre la CI du consommateur et celle du fournisseur](../../../assets/images/test-contrat-flux.svg "Fonctionnement d'un test de contrat entre services")
+
+<details>
+<summary>Transcription textuelle du schéma</summary>
+
+1. **CI Consommateur (ex. Service A ou Front-end) :** déclare les requêtes attendues, exécute son vrai client HTTP contre le bouchon généré par l'outil de contrat, puis publie le fichier contrat lorsque ses tests passent.
+2. **Contrat partagé (Pact Broker, dépôt Git ou Nexus) :** contient les interactions contractuelles minimales (ex. `GET /vins/1 → 200 OK` avec les seuls champs lus par le consommateur : `chateau: string`, `prix: number`).
+3. **CI Fournisseur (ex. Service B — API REST) :** récupère les contrats de tous ses consommateurs et rejoue chaque requête contre l'API réelle démarrée en test (sans démarrer le Service A), bloquant la *Merge Request* si un champ ou un statut est cassé.
+
+</details>
+
+## Comparatif des approches : commencer léger
+
+Il n'est pas nécessaire de déployer d'emblée un outillage lourd. Trois niveaux progressifs existent :
+
+| Approche | Principe | Coût de mise en place | Quand la choisir ? |
+| :--- | :--- | :--- | :--- |
+| **1. OpenAPI + `oasdiff` en CI** *(recommandé en premier pas)* | Compare la spec OpenAPI de la MR à celle de `main` pour bloquer tout *breaking change* côté fournisseur (complété si besoin par la génération des clients/types). | **Très faible** *(aucun broker, 1 job CI)* | Dès que plusieurs services ou équipes partagent des APIs et veulent bloquer les cassures de contrat côté fournisseur. |
+| **2. Pact (*Consumer-Driven*, multi-technos)** | Chaque consommateur (Java, React/TS, Python…) publie dans un **Pact Broker** les champs qu'il lit réellement ; la CI du fournisseur les rejoue tous. | **Moyen à élevé** *(broker, états de test, discipline CI des deux côtés)* | Microservices hétérogènes ou front ↔ back multi-équipes ayant besoin de savoir précisément **qui consomme quel champ**. |
+| **3. Spring Cloud Contract (100 % Spring / Maven)** | Contrats écrits côté fournisseur (YAML/Groovy), générant automatiquement les tests fournisseur et un JAR de stubs WireMock publié dans Nexus/Artifactory. | **Moyen** *(pas de broker dédié, s'appuie sur Nexus)* | Écosystème exclusivement Java / Spring Boot avec dépôt Maven interne déjà en place. |
+
+## Niveau 1 (léger) : bloquer les *breaking changes* OpenAPI en CI
+
+Avant d'introduire Pact ou Spring Cloud Contract, vous pouvez déjà éliminer une grande partie des régressions d'interface en comparant automatiquement le contrat OpenAPI (exposé via [Swagger / OpenAPI](/formation-api-rest/api-rest/swagger/)) à chaque *Merge Request* avec **`oasdiff`**.
+
+Dans `.gitlab-ci.yml` côté fournisseur :
+
+```yaml title=".gitlab-ci.yml"
+api:breaking-changes:
+  stage: test
+  image:
+    name: tufin/oasdiff:latest
+    entrypoint: [""]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - git show "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:docs/openapi.json" > openapi-base.json
+    - oasdiff breaking openapi-base.json docs/openapi.json --fail-on ERR
+```
+
+*(Astuce : générez et vérifiez que `docs/openapi.json` est à jour lors d'un test d'intégration appelant `/v3/api-docs`, afin que la spec reflète toujours fidèlement le code des contrôleurs et DTOs.)*
+
+**Limite de cette approche :** `oasdiff` protège l'API dans son ensemble, mais ne sait pas quels champs précis sont réellement lus par tel ou tel consommateur (il bloquera par exemple le renommage d'un champ pourtant inutilisé par tous). C'est ce point précis que résout l'approche *Consumer-Driven*.
+
+## Niveau 2 : exemple *Consumer-Driven* avec Pact (JUnit 5 + Spring Boot)
+
+Avec **Pact**, ce sont les consommateurs qui décrivent uniquement les champs dont ils dépendent. Voici la structure minimale en Java / Spring Boot :
+
+<Tabs>
+<TabItem label="1. Côté Consommateur (Service A)">
+
+Dépendance Maven :
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>au.com.dius.pact.consumer</groupId>
+    <artifactId>junit5</artifactId>
+    <version>4.7.7</version>
+    <scope>test</scope>
+</dependency>
+```
+
+Le test JUnit 5 décrit le contrat attendu, lance un serveur mock Pact et exécute le vrai client HTTP (`RestClient`) :
+
+```java title="VinClientPactTest.java"
+@ExtendWith(PactConsumerTestExt.class)
+class VinClientPactTest {
+
+    @Pact(consumer = "service-commandes", provider = "api-vins")
+    public V4Pact contratGetVin(PactDslWithProvider builder) {
+        return builder
+            .given("le vin 1 existe")
+            .uponReceiving("la récupération du vin 1")
+            .path("/vins/1")
+            .method("GET")
+            .willRespondWith()
+            .status(200)
+            .headers(Map.of("Content-Type", "application/json"))
+            .body(LambdaDsl.newJsonBody(body -> {
+                body.stringType("chateau", "Château Margaux");
+                body.numberType("prix", 500);
+            }).build())
+            .toPact(V4Pact.class);
+    }
+
+    @Test
+    @PactTestFor(pactMethod = "contratGetVin")
+    void doitDeserialiserLeVinRetourne(MockServer mockServer) {
+        RestClient client = RestClient.create(mockServer.getUrl());
+        VinDto vin = client.get().uri("/vins/1").retrieve().body(VinDto.class);
+
+        assertThat(vin).isNotNull();
+        assertThat(vin.chateau()).isEqualTo("Château Margaux");
+    }
+}
+```
+
+À l'exécution, Pact génère le fichier contrat JSON dans `target/pacts/` (publié ensuite vers un **Pact Broker**).
+
+</TabItem>
+<TabItem label="2. Côté Fournisseur (Service B)">
+
+Dépendance Maven :
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>au.com.dius.pact.provider</groupId>
+    <artifactId>junit5spring</artifactId>
+    <version>4.7.7</version>
+    <scope>test</scope>
+</dependency>
+```
+
+Le fournisseur démarre son application Spring Boot de test, prépare les données correspondant à chaque `@State(...)`, et laisse Pact rejouer toutes les interactions enregistrées :
+
+```java title="VinProviderPactIT.java"
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Provider("api-vins")
+@PactBroker // ou @PactFolder("pacts") pour démarrer sans broker
+class VinProviderPactIT {
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private VinRepository vinRepository;
+
+    @BeforeEach
+    void configurerCible(PactVerificationContext context) {
+        context.setTarget(new HttpTestTarget("localhost", port));
+    }
+
+    @State("le vin 1 existe")
+    void preparerVin1() {
+        vinRepository.save(new Vin(1L, "Château Margaux", "Margaux", 500.0));
+    }
+
+    @TestTemplate
+    @ExtendWith(PactVerificationInvocationContextProvider.class)
+    void verifierContrats(PactVerificationContext context) {
+        context.verifyInteraction();
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Bonnes pratiques et pièges à éviter
+
+- **Tester la structure et les types, jamais les règles métier du fournisseur :** utilisez des matchers de type (`stringType`, `numberType`) plutôt que des valeurs exactes figées (sauf codes HTTP ou énumérations faisant partie du contrat). La logique métier du fournisseur relève de ses propres [tests d'intégration](/formation-api-rest/tests/tests-integration/).
+- **Appliquer le principe du *Tolerant Reader* :** côté consommateur, ne déclarez dans le contrat **que les champs réellement utilisés**. Le fournisseur reste ainsi libre d'ajouter de nouveaux champs sans casser aucun contrat existant.
+- **Compléter le dialogue, ne pas le remplacer :** le test de contrat joue le rôle de filet de sécurité automatique contre les oublis entre équipes ; il ne remplace pas la conception commune d'une évolution d'API ni le versionnement lors d'un vrai *breaking change*.
+
+:::tip[Par où commencer concrètement ?]
+1. **Une seule équipe (front + back) :** restez sur vos tests d'intégration classiques et votre spec OpenAPI.
+2. **Plusieurs équipes / microservices qui se cassent mutuellement :** ajoutez d'abord **`oasdiff`** dans la CI des APIs fournisseurs (gain immédiat pour un coût quasi nul).
+3. **Besoin de supprimer ou modifier des champs en sachant exactement qui les lit :** mettez en place **Pact** (ou **Spring Cloud Contract** si tout le SI est en Spring).
+:::

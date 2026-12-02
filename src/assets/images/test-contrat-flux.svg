@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 320" role="img" aria-label="Flux d'un test de contrat entre la CI du consommateur et celle du fournisseur">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <style>
+      .title { font: 700 16px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .sub { font: 500 12px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .box-title { font: 700 13.5px system-ui, -apple-system, sans-serif; fill: #ffffff; }
+      .box-sub { font: 500 11.5px system-ui, -apple-system, sans-serif; fill: #e2e8f0; }
+      .box-item { font: 500 11px system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+      .box-code { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #ffffff; }
+      .lbl-blue { font: 700 11px system-ui, -apple-system, sans-serif; fill: #0369a1; }
+      .lbl-teal { font: 700 11px system-ui, -apple-system, sans-serif; fill: #0f766e; }
+      .foot { font: 500 11.5px system-ui, -apple-system, sans-serif; fill: #334155; }
+    </style>
+  </defs>
+
+  <!-- Fond clair encadré pour compatibilité thèmes clair et sombre -->
+  <rect x="8" y="8" width="804" height="304" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <text x="410" y="36" text-anchor="middle" class="title">Fonctionnement d'un test de contrat (Consumer-Driven)</text>
+  <text x="410" y="55" text-anchor="middle" class="sub">Chaque service reste testé dans sa propre CI sans déploiement commun</text>
+
+  <!-- Bloc 1 : CI Consommateur -->
+  <rect x="24" y="78" width="224" height="186" rx="10" fill="#0284c7"/>
+  <text x="136" y="102" text-anchor="middle" class="box-title">1. CI Consommateur</text>
+  <text x="136" y="120" text-anchor="middle" class="box-sub">ex. Service A ou Front-end</text>
+  <line x1="40" y1="131" x2="232" y2="131" stroke="#7dd3fc" stroke-width="1"/>
+  <text x="40" y="153" class="box-item">• Déclare les requêtes attendues</text>
+  <text x="40" y="177" class="box-item">• Teste son vrai client HTTP</text>
+  <text x="48" y="193" class="box-item">contre le bouchon généré</text>
+  <text x="40" y="217" class="box-item">• Génère le fichier contrat</text>
+  <text x="48" y="233" class="box-item">et le publie après build vert</text>
+
+  <!-- Flèche 1 -->
+  <text x="275" y="156" text-anchor="middle" class="lbl-blue">Publie</text>
+  <line x1="252" y1="171" x2="294" y2="171" stroke="#0284c7" stroke-width="2.4" marker-end="url(#arr-blue)"/>
+
+  <!-- Bloc 2 : Contrat partagé -->
+  <rect x="300" y="78" width="220" height="186" rx="10" fill="#0f766e"/>
+  <text x="410" y="102" text-anchor="middle" class="box-title">2. Contrat partagé</text>
+  <text x="410" y="120" text-anchor="middle" class="box-sub">Pact Broker / Git / Nexus</text>
+  <line x1="316" y1="131" x2="504" y2="131" stroke="#5eead4" stroke-width="1"/>
+  <rect x="316" y="144" width="188" height="58" rx="6" fill="#115e59"/>
+  <text x="410" y="164" text-anchor="middle" class="box-code">GET /vins/1 → 200 OK</text>
+  <text x="410" y="182" text-anchor="middle" class="box-code">chateau: string</text>
+  <text x="410" y="196" text-anchor="middle" class="box-code">prix: number</text>
+  <text x="410" y="224" text-anchor="middle" class="box-item">Uniquement les champs</text>
+  <text x="410" y="240" text-anchor="middle" class="box-item">lus par le consommateur</text>
+
+  <!-- Flèche 2 -->
+  <text x="546" y="156" text-anchor="middle" class="lbl-teal">Rejoue</text>
+  <line x1="524" y1="171" x2="566" y2="171" stroke="#0f766e" stroke-width="2.4" marker-end="url(#arr-teal)"/>
+
+  <!-- Bloc 3 : CI Fournisseur -->
+  <rect x="572" y="78" width="224" height="186" rx="10" fill="#4f46e5"/>
+  <text x="684" y="102" text-anchor="middle" class="box-title">3. CI Fournisseur</text>
+  <text x="684" y="120" text-anchor="middle" class="box-sub">ex. Service B (API REST)</text>
+  <line x1="588" y1="131" x2="780" y2="131" stroke="#a5b4fc" stroke-width="1"/>
+  <text x="588" y="153" class="box-item">• Récupère tous les contrats</text>
+  <text x="596" y="169" class="box-item">de ses consommateurs</text>
+  <text x="588" y="193" class="box-item">• Rejoue les appels sur l'API</text>
+  <text x="596" y="209" class="box-item">réelle (sans démarrer A)</text>
+  <text x="588" y="233" class="box-item">• Bloque la MR si régression</text>
+
+  <!-- Légende basse -->
+  <text x="410" y="292" text-anchor="middle" class="foot">Aucun déploiement commun requis : les deux CI restent autonomes et détectent les régressions avant la recette.</text>
+</svg>

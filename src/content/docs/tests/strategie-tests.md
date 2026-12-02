@@ -70,10 +70,10 @@ Envoyer une requête `POST /api/exclusions` avec un corps JSON et un rôle utili
 
 ### Test de contrat
 
-Vérifie uniquement la compatibilité du **format d'échange** (schéma JSON, noms et types des champs, codes HTTP) entre un **Consommateur** (client) et un **Fournisseur** (API), sans déployer les deux applications simultanément (outils : *Pact*, *Spring Cloud Contract*).
+Vérifie uniquement la compatibilité du **format d'échange** (schéma JSON, noms et types des champs, codes HTTP) entre un **Consommateur** (IHM front-end **ou** autre API/microservice) et un **Fournisseur** (API), sans déployer les deux applications simultanément (outils : `oasdiff`, *Pact*, *Spring Cloud Contract*). Surtout pertinent lorsque plusieurs services maintenus par des équipes différentes évoluent indépendamment ; détaillé dans [Tests de contrat entre services](/formation-api-rest/tests/tests-contrats/).
 
 :::tip[Exemple]
-Le front-end (consommateur) publie un contrat stipulant qu'il lit les champs `hostname` (string) et `critique` (booléen) sur `GET /api/serveurs`. Ce contrat est rejoué dans la CI du back-end (fournisseur) pour garantir qu'aucun renommage de champ ne cassera le front-end.
+Le front-end ou un microservice consommateur publie un contrat stipulant qu'il lit les champs `hostname` (string) et `critique` (booléen) sur `GET /api/serveurs`. Ce contrat est rejoué dans la CI du back-end (fournisseur) pour garantir qu'aucun renommage de champ ne cassera les clients.
 :::
 
 ### Test de bout en bout (*End-to-End* / *E2E*)
@@ -150,7 +150,7 @@ Idéalement, une API est suffisamment testée lorsque l'on n'a plus besoin de re
 - **Arbitrage « tout en intégration » vs « unitaire + intégration » sur les règles de calcul :**
   - **Tout regrouper en intégration (test paramétré ou `Scenario Outline`) :** lorsque le contexte Spring est partagé, que le jeu de données est léger et que le nombre de cas reste raisonnable (< 15–20 cas). Cela évite de maintenir deux suites pour la même règle.
   - **Séparer en 1 test d'intégration nominal + N tests unitaires purs :** uniquement lorsque la combinatoire est élevée (parseurs complexes, regex, matrices de dates) ou que la préparation de la base noie l'intention métier.
-- **Tests de contrat et E2E ciblés :** réserver les tests de contrat (*Pact*, *Spring Cloud Contract*) aux interfaces critiques entre équipes et limiter l'E2E (Playwright) à quelques parcours majeurs.
+- **Tests de contrat et E2E ciblés :** réserver les [tests de contrat](/formation-api-rest/tests/tests-contrats/) (`oasdiff`, *Pact*, *Spring Cloud Contract*) aux interfaces critiques entre équipes et limiter l'E2E (Playwright) à quelques parcours majeurs.
 
 ### Principes d'écriture
 

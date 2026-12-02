@@ -197,3 +197,7 @@ WireMock est puissant, mais **ce n'est pas toujours le bon choix** :
 - **Tester les timeouts** : `.withFixedDelay(6_000)` pour vérifier le comportement du client en cas de lenteur.
 - **Inspecter les requêtes envoyées (`verify`)** : utile surtout pour les `POST`/`PUT` sans corps de réponse, la vérification de headers ou le comptage d'appels (cache)
 - **Éviter les conflits de ports en CI** : utiliser `options().dynamicPort()` (ou l'annotation `@EnableWireMock` de `wiremock-spring-boot`).
+
+:::note[Éviter la dérive des bouchons entre microservices]
+Lorsque vous simulez une autre API **interne à votre SI** maintenue par une équipe distincte, le risque est que votre bouchon HTTP reste au vert alors que le fournisseur a modifié un champ ou un statut HTTP. Pour sécuriser cette interface sans déployer les services ensemble, consultez la page [Tests de contrat entre services](/formation-api-rest/tests/tests-contrats/).
+:::
