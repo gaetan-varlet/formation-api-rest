@@ -12,12 +12,12 @@
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/rss": "^4.0.19",
-    "@astrojs/starlight": "^0.43.1",
-    "astro": "^7.3.6",
-    "sharp": "^0.35.3"
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.13",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "@iconify-json/devicon": "^1.2.85",
-    "@iconify-json/lucide": "^1.2.160"
+    "@iconify-json/devicon": "^1.2.86",
+    "@iconify-json/lucide": "^1.2.162"
   }
 }
