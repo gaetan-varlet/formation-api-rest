@@ -6,12 +6,22 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Comment fonctionne Spring ? (IoC et Beans)
 
-Dans du code Java classique, une classe crée elle-même les objets dont elle a besoin avec `new MonService()`.
+Dans du code Java classique, une classe crée elle-même les objets dont elle a besoin :
+
+```java
+MonService service = new MonService();
+```
 
 Avec **Spring** (qui est un conteneur d'**Inversion de Contrôle**, ou **IoC**), la logique s'inverse : **c'est le framework qui instancie les objets au démarrage (on les appelle des *beans*) et les injecte là où ils sont demandés**. Votre code ne s'occupe plus de la plomberie de création.
 
-:::note[Et le principe d'Inversion des Dépendances (le « D » de SOLID) ?]
-L'idée est de dépendre d'un **contrat (une interface)** plutôt que d'une implémentation concrète : si `GestionPaiement` dépend d'une interface `MethodePaiement`, vous pouvez passer de `PaiementParCarte` à `PaiementPayPal` sans réécrire le service — Spring injecte simplement l'implémentation souhaitée.
+:::note[Ne pas confondre : IoC, Injection de Dépendances et Inversion des Dépendances]
+| Notion | Nature | Rôle concret |
+| :--- | :--- | :--- |
+| **Inversion de Contrôle (IoC)** | Principe général | C'est le framework (Spring) qui pilote le cycle de vie des objets et appelle votre code, et non l'inverse. |
+| **Injection de Dépendances (DI)** | Mécanisme (mise en œuvre de l'IoC) | Les dépendances d'une classe lui sont fournies de l'extérieur (idéalement via son constructeur) au lieu d'être instanciées avec `new`. |
+| **Inversion des Dépendances (DIP — « D » de SOLID)** | Principe de conception | Dépendre d'un **contrat (une interface)** plutôt que d'une classe concrète (ex. `GestionPaiement` dépend de `MethodePaiement`, et non de `PaiementParCarte`). |
+
+En pratique, le conteneur **IoC** de Spring s'appuie sur l'**injection de dépendances** pour fournir l'implémentation souhaitée (`PaiementParCarte` ou `PaiementPayPal`) derrière l'interface définie par le principe d'**inversion des dépendances**, sans modifier `GestionPaiement`.
 :::
 
 ## Déclarer un bean dans Spring

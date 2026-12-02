@@ -12,6 +12,10 @@ import { Steps } from '@astrojs/starlight/components';
   - **Outil de build :** Maven — **Langage :** Java 25 — **Packaging :** `Jar`
   - **Dépendances :** *Spring Web*, *Spring Data JPA*, *H2 Database*, *Lombok* et *Spring Boot DevTools*
 
+:::tip[Configuration Maven dans IntelliJ IDEA (poste Insee)]
+À l'ouverture du projet dans **IntelliJ IDEA**, ouvrez *Settings* (`Ctrl + Alt + S`) → **Build, Execution, Deployment → Build Tools → Maven** et renseignez **Maven home path** avec l'installation Maven de l'Insee (`C:\INSEE\Maven`) au lieu du Maven embarqué (*Bundled*).
+:::
+
 ## Démarrer l'application
 
 Exécutez la méthode `main` de la classe principale annotée avec **`@SpringBootApplication`** : le serveur Tomcat embarqué démarre automatiquement (sur le port `8080` par défaut).
