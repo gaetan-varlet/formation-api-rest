@@ -114,6 +114,19 @@ public List<Vin> getAll(@RequestParam(required = false) String appellation) {
 
 **Objectif :** supprimer le lien direct entre la couche `Controller` (HTTP) et la couche `Repository` (BDD). Toute la logique métier doit passer par la couche `Service`.
 
+![Passage d'une architecture à 2 couches vers 3 couches : Controller, Service et Repository](../../../assets/images/architecture-2-vers-3-couches.svg "Passage de 2 à 3 couches et responsabilités")
+
+<details>
+<summary>Transcription textuelle du schéma</summary>
+
+1. **Avant (2 couches) :** `VinController` → `VinRepository` → `BDD`. Le contrôleur mélange la gestion HTTP, la logique métier et le couplage direct au Repository.
+2. **Après (3 couches) :** `VinController` → `VinService` → `VinRepository` → `BDD` :
+   - **`VinController` (`@RestController` — couche présentation / HTTP) :** expose les routes HTTP, lit les paramètres et le corps JSON, délègue au service et renvoie le statut HTTP.
+   - **`VinService` (`@Service` — couche métier) :** porte la logique métier, indépendamment d'HTTP.
+   - **`VinRepository` (`JpaRepository` — couche accès aux données) :** exécute les requêtes SQL/JPA, le filtrage et la pagination.
+
+</details>
+
 ```java title="VinService.java"
 @Service
 @RequiredArgsConstructor
@@ -121,9 +134,14 @@ public class VinService {
 
     private final VinRepository vinRepository;
 
-    public List<Vin> getAll() {
+    public List<Vin> getAll(String appellation) {
+        if (appellation != null) {
+            return vinRepository.findByAppellation(appellation);
+        }
         return vinRepository.findAll();
     }
+
+    // Déplacer de la même manière getById, add, update et deleteById dans VinService
 }
 ```
 
@@ -136,9 +154,11 @@ public class VinController {
     private final VinService vinService;
 
     @GetMapping
-    public List<Vin> getAll() {
-        return vinService.getAll();
+    public List<Vin> getAll(@RequestParam(required = false) String appellation) {
+        return vinService.getAll(appellation);
     }
+
+    // Déléguer de la même manière getById, add, update et deleteById à vinService
 }
 ```
 
