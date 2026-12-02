@@ -193,15 +193,20 @@ Un type MIME s'écrit `type/sous-type`, parfois suivi d'un paramètre comme `; c
 | :--- | :--- |
 | `application/json` | Format standard des API REST |
 | `application/xml` | Échanges XML (services historiques, flux structurés) |
-| `application/x-www-form-urlencoded` | Formulaire HTML classique (`cle1=val1&cle2=val2`) |
+| `application/x-www-form-urlencoded` | Paires `clé=valeur` encodées comme une URL (`nom=Dupont&ville=Orl%C3%A9ans`) — formulaires HTML classiques, appels de jeton OAuth2 |
 | `multipart/form-data` | Envoi de fichiers accompagnés de champs de formulaire |
-| `text/plain`, `text/html`, `text/csv` | Contenu textuel (souvent accompagné de `; charset=UTF-8`) |
+| `text/plain` | Texte brut non structuré, sans balises ni mise en forme |
+| `text/html` | Page web balisée destinée à être rendue par un navigateur |
+| `text/csv` | Données tabulaires séparées par un délimiteur (`,`, `;`) pour exports et tableurs |
 | `application/pdf`, `application/octet-stream` | Fichiers binaires (document PDF, téléchargement générique) |
 
 *(Voir aussi la [liste des types MIME sur MDN](https://developer.mozilla.org/fr/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Complete_list_of_MIME_types).)*
 
+- **Différence entre `application/x-www-form-urlencoded` et les formats `text/*` :** les types `text/*` (`text/plain`, `text/html`, `text/csv`) transportent du contenu textuel lisible tel quel (texte libre, balisage HTML ou tableau CSV) et ont besoin de `; charset=UTF-8` pour les accents. À l'inverse, `application/x-www-form-urlencoded` transporte des données structurées en paires `clé=valeur` séparées par `&` dont les caractères spéciaux et accentués sont encodés en pourcentage comme dans une URL (`+` ou `%20` pour les espaces, `%C3%A9` pour `é`) afin d'être décodées automatiquement côté serveur.
+- **Quand `application/x-www-form-urlencoded` est-il utilisé ?** C'est le format par défaut envoyé par les formulaires HTML (`<form method="post">`) dans les **applications web classiques rendues côté serveur** (JSP, Thymeleaf, PHP…), ainsi que dans certains appels techniques du protocole **OAuth2 / OpenID Connect** (ex. demande de jeton sur `/token` auprès de Keycloak). En revanche, dans une architecture moderne **front SPA (React, Vue…) + API REST Spring Boot**, on ne l'utilise quasiment jamais pour les endpoints métiers : les échanges passent par **`application/json`** (et par `multipart/form-data` pour l'envoi de fichiers).
+
 :::tip[Quand préciser `; charset=UTF-8` ?]
-- **Inutile** pour `application/json` (UTF-8 implicite), `application/xml` (encodage porté dans le prologue `<?xml ...?>`) et les formats binaires (`application/pdf`, images…).
+- **Inutile** pour `application/json` (UTF-8 implicite), `application/xml` (encodage porté dans le prologue `<?xml ...?>`), `application/x-www-form-urlencoded` (encodage UTF-8 puis `%XX` par défaut) et les formats binaires (`application/pdf`, images…).
 - **Utile pour les formats `text/*`** (`text/plain`, `text/html`, `text/csv`) afin que les navigateurs et clients HTTP décodent correctement les accents (au lieu de retomber sur *ISO-8859-1*).
 - **En pratique avec Spring Boot :** Spring Boot gère déjà UTF-8 automatiquement lorsque votre endpoint retourne un objet ou une `String`. Il reste nécessaire de le préciser dès que vous écrivez directement dans `HttpServletResponse` (ex. Servlet Java EE) ou pour un export brut (`byte[]`, flux `StreamingResponseBody` en CSV).
 :::
@@ -221,7 +226,7 @@ Pour appeler une URL ou tester une API sans écrire de code applicatif :
 - <TechIcon name="lucide:globe" /> **Navigateur web :** pratique directement depuis la barre d'adresse, mais limité aux requêtes `GET` (pensez à ouvrir `F12` → onglet **Réseau** pour inspecter statut et en-têtes).
 - <TechIcon name="tests" /> **Client REST dédié (`Insomnia`, `Postman`) :** indispensable pour envoyer des requêtes `POST`, `PUT`, `PATCH` ou `DELETE`, configurer des en-têtes (`Content-Type`, `Authorization`…) et inspecter le statut et le corps de réponse.
 - <TechIcon name="book" /> **Documentation interactive Swagger :** lorsque l'API en expose une, elle permet d'exécuter des requêtes directement dans l'interface (par exemple [FakeRestAPI](http://fakerestapi.azurewebsites.net/)).
-- <TechIcon name="bash" /> **Ligne de commande (`curl` + `jq`) :** idéal pour reproduire ou scripter un appel depuis un terminal (**`jq`** indente/colore le JSON avec `jq .` et permet aussi de filtrer des champs dans un script, ex. `| jq '.title'`).
+- <TechIcon name="bash" /> **Ligne de commande (`curl` + `jq`) :** idéal pour reproduire ou scripter un appel depuis un terminal (**`jq`** indente/colore le JSON avec `jq .` et permet aussi de filtrer des champs dans un script, ex. `| jq '.email'`).
 - <TechIcon name="lucide:bar-chart-3" /> **Autres outils :** `LibreOffice`, `R`, `Python`, etc. — tout logiciel capable d'émettre une requête HTTP peut interroger une API.
 
 ### Mini-atelier : 3 requêtes à tester sur JSONPlaceholder
@@ -237,11 +242,11 @@ Testez ces 3 cas sur l'API publique `https://jsonplaceholder.typicode.com` (dans
 Afficher les en-têtes HTTP, puis formater le corps JSON avec `jq` :
 
 ```bash
-curl --include https://jsonplaceholder.typicode.com/posts/1
+curl --include https://jsonplaceholder.typicode.com/comments/1
 ```
 
 ```bash
-curl --silent https://jsonplaceholder.typicode.com/posts/1 | jq .
+curl --silent https://jsonplaceholder.typicode.com/comments/1 | jq .
 ```
 
 Observez le statut `200 OK`, le `Content-Type: application/json; charset=utf-8` et le corps JSON.
@@ -253,12 +258,12 @@ Envoyer un JSON en `POST` en précisant `Content-Type: application/json` :
 
 ```bash
 curl --include \
-  --request POST https://jsonplaceholder.typicode.com/posts \
+  --request POST https://jsonplaceholder.typicode.com/comments \
   --header "Content-Type: application/json" \
-  --data '{"title":"Mon premier vin","body":"Margaux","userId":1}'
+  --data '{"name":"Bon millésime","email":"alice@example.com","body":"Excellent Margaux","postId":1}'
 ```
 
-Observez le statut **`201 Created`** et le corps JSON renvoyé contenant l'identifiant généré (`"id": 101`).
+Observez le statut **`201 Created`** et le corps JSON renvoyé contenant l'identifiant généré (`"id": 501`).
 
 </TabItem>
 <TabItem label="3. Ressource absente (404 Not Found)">
@@ -266,7 +271,7 @@ Observez le statut **`201 Created`** et le corps JSON renvoyé contenant l'ident
 Appeler un identifiant inexistant :
 
 ```bash
-curl --include https://jsonplaceholder.typicode.com/posts/999999
+curl --include https://jsonplaceholder.typicode.com/comments/999999
 ```
 
 Observez le statut **`404 Not Found`** retourné par le serveur.

@@ -18,7 +18,7 @@ Pour situer le degré de conformité d'une API aux principes REST, Leonard Richa
 
 ![Le modèle de maturité de Richardson](../../../assets/images/modele-maturite-richardson.svg "Le modèle de maturité de Richardson")
 
-- **Niveau 0 — Le tunnel HTTP :** HTTP sert uniquement de protocole de transport. L'API expose un endpoint unique (ex. `/api`) et généralement une seule méthode (`POST`) pour invoquer des opérations distantes (style SOAP / RPC).
+- **Niveau 0 — Le tunnel HTTP :** HTTP sert uniquement de protocole de transport. L'API expose un endpoint unique (ex. `/api`) et généralement une seule méthode (`POST`) pour invoquer des opérations distantes (ex. style SOAP).
 - **Niveau 1 — Les ressources (URI distinctes) :** l'application est découpée en ressources adressables chacune par sa propre URI (ex. `/clients/42`, `/commandes/15`), mais les verbes et statuts HTTP ne sont pas encore normalisés (ex. `POST /clients/42/supprimer`).
 - **Niveau 2 — Les verbes et statuts HTTP *(Standard actuel)* :** utilisation standard de la sémantique HTTP :
   - verbes adaptés aux opérations (`GET`, `POST`, `PUT` / `PATCH`, `DELETE`) ;

@@ -1,7 +1,6 @@
 package servlet;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -28,8 +27,7 @@ public class CalculJacksonServlet extends HttpServlet {
 		calcul.setProduit(nombre1 * nombre2);
 
 		response.setContentType("application/json");
-		response.setCharacterEncoding("UTF-8");
-		PrintWriter out = response.getWriter();
-		JSON_MAPPER.writeValue(out, calcul);
+		// Jackson écrit nativement en UTF-8 dans l'OutputStream
+		JSON_MAPPER.writeValue(response.getOutputStream(), calcul);
 	}
 }

@@ -65,9 +65,41 @@ Cet exercice part volontairement de **Java EE / Jakarta EE (Servlets) sans frame
 
 </Steps>
 
-:::tip[Lancer Tomcat depuis IntelliJ IDEA]
+### Démarrer l'application
+
+<Tabs>
+  <TabItem label="Depuis IntelliJ IDEA (Smart Tomcat)">
+
 Pour démarrer et déployer facilement l'application sur Tomcat depuis IntelliJ IDEA (y compris en version Community Edition), installez le plugin **Smart Tomcat**, puis créez une configuration *Smart Tomcat* en indiquant le dossier d'installation de **Tomcat 11** et le *Context path* `/` (afin d'accéder aux endpoints directement sur `http://localhost:8080/...`).
-:::
+
+  </TabItem>
+  <TabItem label="En ligne de commande (Maven)">
+
+Pour démarrer l'application directement depuis le terminal sans installer Tomcat au préalable, ajoutez le plugin **Jetty EE 11** (compatible Jakarta Servlet 6.1 / Java 25) dans la section `<plugins>` de votre `pom.xml` :
+
+```xml title="pom.xml"
+<plugin>
+    <groupId>org.eclipse.jetty.ee11</groupId>
+    <artifactId>jetty-ee11-maven-plugin</artifactId>
+    <version>12.1.15</version>
+    <configuration>
+        <webApp>
+            <contextPath>/</contextPath>
+        </webApp>
+    </configuration>
+</plugin>
+```
+
+Lancez ensuite le serveur embarqué sur `http://localhost:8080/` avec :
+
+```bash
+mvn jetty:run
+```
+
+*(Si vous utilisez déjà un **Tomcat 11** installé en local, vous pouvez aussi exécuter `mvn package`, copier le fichier `.war` généré en `<TOMCAT_HOME>/webapps/ROOT.war` puis lancer `catalina.bat run` sous Windows ou `catalina.sh run` sous Linux/macOS.)*
+
+  </TabItem>
+</Tabs>
 
 ## Évolution progressive : de la JSP à l'API JSON
 
@@ -168,7 +200,7 @@ Test : [http://localhost:8080/calcul?nombre1=3&nombre2=4](http://localhost:8080/
   </TabItem>
   <TabItem label="3. API text/plain">
 
-**Première étape vers une API (données uniquement) :** le serveur ne renvoie plus de mise en forme HTML, mais uniquement le résultat brut en `text/plain`. Problème : ce format libre est compliqué à lire automatiquement et oblige chaque client à écrire un découpage de chaîne fragile — d'où le passage à un format structuré comme **XML** ou **JSON** à l'étape suivante.
+**Première étape vers une API (données uniquement) :** le serveur ne renvoie plus de mise en forme HTML, mais uniquement du **texte brut** (*plain text*, `text/plain`). Ici, la chaîne `somme:7, produit:12` suit un **format texte brut personnalisé (*ad hoc*, non standardisé)** : sans norme partagée (contrairement à CSV, XML ou JSON), chaque client doit écrire un découpage de chaîne fragile — d'où le passage à un format structuré comme **XML** ou **JSON** à l'étape suivante.
 
 ```java title="CalculTextPlainServlet.java"
 package servlet;
@@ -210,6 +242,7 @@ public class CalculJsonServlet extends HttpServlet {
         int produit = nombre1 * nombre2;
 
         response.setContentType("application/json");
+        // Indispensable avant getWriter() sur Tomcat (la spec Servlet utilise ISO-8859-1 par défaut, même pour application/json)
         response.setCharacterEncoding("UTF-8");
         PrintWriter out = response.getWriter();
         out.println("{\"somme\":" + somme + ", \"produit\":" + produit + "}");
@@ -276,16 +309,22 @@ public class CalculJacksonServlet extends HttpServlet {
         calcul.setProduit(nombre1 * nombre2);
 
         response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        PrintWriter out = response.getWriter();
-        JSON_MAPPER.writeValue(out, calcul);
+        // Jackson écrit nativement en UTF-8 dans l'OutputStream (pas besoin de setCharacterEncoding ni de PrintWriter)
+        JSON_MAPPER.writeValue(response.getOutputStream(), calcul);
     }
 }
 ```
 
 Test : [http://localhost:8080/calcul-jackson?nombre1=3&nombre2=4](http://localhost:8080/calcul-jackson?nombre1=3&nombre2=4)
 
-> **Bilan à l'étape 5 :** on dispose bien d'une API JSON fonctionnelle, mais le code reste **très technique et répétitif** avec `HttpServlet` : il faut encore récupérer et convertir les paramètres à la main (`Integer.parseInt(request.getParameter(...))`), configurer manuellement `Content-Type` / UTF-8, ouvrir un `PrintWriter` et piloter `JsonMapper` dans chaque servlet.
+:::note[Bilan à l'étape 5]
+On dispose bien d'une API JSON fonctionnelle, mais le code reste **très technique et répétitif** avec `HttpServlet` : il faut encore récupérer et convertir les paramètres à la main (`Integer.parseInt(request.getParameter(...))`), configurer manuellement le `Content-Type` et piloter `JsonMapper` sur le flux de réponse dans chaque servlet.
+:::
+
+:::tip[Pourquoi `setCharacterEncoding("UTF-8")` à l'étape 4 mais pas à l'étape 5 ?]
+- **Avec `getWriter()` (`PrintWriter`, étape 4) :** c'est un flux de **caractères** ; selon la spécification Jakarta Servlet (appliquée strictement par Tomcat 11), le conteneur convertit vos `String` en octets en **`ISO-8859-1` par défaut**, même si `Content-Type` vaut `application/json`. Sans `setCharacterEncoding("UTF-8")`, les accents (ex. `"Gaëtan"`) risquent donc d'être corrompus selon le serveur.
+- **Avec `getOutputStream()` (étape 5, et en interne dans Jersey / Spring Boot) :** c'est un flux d'**octets** ; le conteneur ne touche pas à l'encodage et **Jackson écrit directement en UTF-8** conformément au standard JSON (RFC 8259).
+:::
 
   </TabItem>
 </Tabs>
@@ -348,7 +387,7 @@ import model.Calcul;
 @Path("/calcul-jersey")
 public class CalculResource {
 
-    @Produces(MediaType.APPLICATION_JSON + ";charset=utf-8")
+    @Produces(MediaType.APPLICATION_JSON)
     @GET
     public Calcul calcul(@QueryParam("nombre1") Integer nombre1, @QueryParam("nombre2") Integer nombre2) {
         Calcul calcul = new Calcul();

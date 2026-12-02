@@ -11,7 +11,7 @@ import model.Calcul;
 @Path("/calcul-jersey")
 public class CalculResource {
 	
-	@Produces(MediaType.APPLICATION_JSON + ";charset=utf-8")
+	@Produces(MediaType.APPLICATION_JSON)
 	@GET
 	public Calcul calcul(@QueryParam("nombre1") Integer nombre1,
 			@QueryParam("nombre2") Integer nombre2){

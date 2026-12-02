@@ -16,7 +16,7 @@ import model.Personne;
 @Path("")
 public class TestJsonXmlResource {
 	
-	@Produces(MediaType.APPLICATION_JSON + ";charset=utf-8")
+	@Produces(MediaType.APPLICATION_JSON)
 	@GET
 	@Path("/test-json")
 	public Personne calcul(){
@@ -38,7 +38,7 @@ public class TestJsonXmlResource {
 		return personne1;
 	}
 	
-	@Produces(MediaType.APPLICATION_JSON + ";charset=utf-8")
+	@Produces(MediaType.APPLICATION_JSON)
 	@GET
 	@Path("/test-json-liste")
 	public List<Personne> calcul1(){
