@@ -1,0 +1,7 @@
+# Uniformise les fins de lignes en LF sur tous les OS (Windows, macOS, Linux)
+# afin d'éviter les faux diffs Git entre postes.
+* text=auto eol=lf
+
+# Les scripts Windows doivent conserver des fins de lignes CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
