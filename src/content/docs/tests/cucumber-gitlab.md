@@ -20,7 +20,7 @@ job_tests_build:
     - mvn clean verify $MAVEN_TEST_OPTS
 ```
 
-## Avoir le rapport sur Gtilab Pages
+## Avoir le rapport sur Gitlab Pages
 
 ```bash
 pages:
