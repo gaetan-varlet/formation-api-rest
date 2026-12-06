@@ -53,10 +53,23 @@ import static io.cucumber.junit.platform.engine.Constants.*;
 @IncludeEngines("cucumber")
 @SelectPackages("features")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "fr.insee.formationapirest.unittests")
-@ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "pretty, html:target/rapport-cucumber-unit-tests.html")
 public class CucumberRunnerTest {
 }
 ```
+
+Les plugins de sortie sont déclarés dans `src/test/resources/junit-platform.properties` :
+
+```properties title="src/test/resources/junit-platform.properties"
+cucumber.plugin=pretty, html:target/rapport-cucumber.html, junit:target/junit.xml
+```
+
+- `pretty` : affiche chaque scénario et step dans la console en local ;
+- `html:target/rapport-cucumber.html` : génère le rapport visuel (publiable sur GitLab Pages) ;
+- `junit:target/junit.xml` : alimente l'onglet *Tests* des Merge Requests GitLab *(d'autres plugins comme `json` ou `usage` sont optionnels si un outil tiers en a besoin)*.
+
+:::tip[Pourquoi déclarer `cucumber.plugin` dans `junit-platform.properties` ?]
+Dans JUnit Platform, `@ConfigurationParameter` posé sur le runner (`CucumberRunnerTest` / `CucumberRunnerIT`) a une priorité **supérieure** aux options `-D...` passées en ligne de commande. En déclarant `cucumber.plugin` dans `junit-platform.properties`, vous gardez l'affichage `pretty` en local tout en pouvant le remplacer par `summary` dans le pipeline CI via `-Dcucumber.plugin=...` (voir [Intégration Cucumber dans GitLab CI](/formation-api-rest/tests/cucumber-gitlab/)).
+:::
 
 ### Écriture d'une première feature et de sa glue
 
@@ -175,7 +188,7 @@ Dans ce cas de cohabitation, dès que `cucumber-spring` est dans le `pom.xml`, C
 )
 ```
 
-Pensez aussi à séparer les dossiers de `.feature` (ex. `features.unittests` et `features.it`) pour que `CucumberRunnerTest` et `CucumberRunnerIT` n'exécutent pas les mêmes scénarios.
+Pensez aussi à séparer les dossiers de `.feature` (ex. `features.unittests` et `features.it`) pour que `CucumberRunnerTest` et `CucumberRunnerIT` n'exécutent pas les mêmes scénarios. Si vous souhaitez générer deux rapports HTML distincts entre les deux runners, surchargez `cucumber.plugin` au niveau de la configuration Maven Surefire / Failsafe (ou via `@ConfigurationParameter`).
 :::
 
 ## Tests d'intégration avec Spring Boot
@@ -216,10 +229,11 @@ import static io.cucumber.junit.platform.engine.Constants.*;
 @IncludeEngines("cucumber")
 @SelectPackages("features")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "fr.insee.formationapirest.integrationtests")
-@ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "pretty, html:target/rapport-cucumber-it-tests.html")
 public class CucumberRunnerIT {
 }
 ```
+
+Les plugins configurés dans `junit-platform.properties` restent ainsi surchargeables en CI via `-Dcucumber.plugin=...` (voir [Intégration Cucumber dans GitLab CI](/formation-api-rest/tests/cucumber-gitlab/)).
 
 ### Préparer et nettoyer la base de données (`BddGlue`)
 
@@ -441,3 +455,26 @@ public class SecurityGlue implements En {
     }
 }
 ```
+
+## Lancer un fichier ou un scénario ciblé en ligne de commande
+
+Si votre éditeur (comme VS Code) ne propose pas de bouton de lancement directement dans les fichiers `.feature`, vous pouvez cibler un fichier ou un scénario précis via Maven Failsafe :
+
+```bash
+# Tout un fichier .feature
+mvn test-compile failsafe:integration-test failsafe:verify \
+  -Dit.test=CucumberRunnerIT \
+  -Dcucumber.features=src/test/resources/features/vins.feature
+
+# Un unique scénario (en indiquant le numéro de ligne du Scenario)
+mvn test-compile failsafe:integration-test failsafe:verify \
+  -Dit.test=CucumberRunnerIT \
+  -Dcucumber.features=src/test/resources/features/vins.feature:10
+
+# Ou tous les scénarios portant un tag précis
+mvn test-compile failsafe:integration-test failsafe:verify \
+  -Dit.test=CucumberRunnerIT \
+  -Dcucumber.filter.tags="@monTag"
+```
+
+Ajoutez `-Dspring.output.ansi.enabled=ALWAYS` pour conserver la coloration ANSI des logs Spring Boot dans le terminal (voir [Configuration pour les tests](/formation-api-rest/tests/configuration-tests/#lancer-un-test-ciblé-en-ligne-de-commande)).

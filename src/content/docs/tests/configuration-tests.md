@@ -43,6 +43,34 @@ Maven distingue l'exécution des tests unitaires rapides de celle des tests d'in
 </build>
 ```
 
+### Lancer un test ciblé en ligne de commande
+
+Sans passer par les boutons d'exécution de votre IDE, Maven permet de cibler une classe ou une méthode de test précise :
+
+- **Tests unitaires (Surefire)** :
+
+```bash
+# Toute une classe de test
+mvn test -Dtest=VinServiceTest
+
+# Une unique méthode de test
+mvn test -Dtest=VinServiceTest#doitRetournerLesVinsParAppellation
+```
+
+- **Tests d'intégration (Failsafe)** :
+
+```bash
+# Toute une classe *IT
+mvn test-compile failsafe:integration-test failsafe:verify -Dit.test=VinControllerIT
+
+# Une unique méthode de test d'intégration
+mvn test-compile failsafe:integration-test failsafe:verify -Dit.test=VinControllerIT#doitListerLesVins
+```
+
+:::tip[Conserver les couleurs Spring Boot dans le terminal]
+Par défaut, Spring Boot détecte automatiquement si la sortie est un terminal interactif (`DETECT`). Comme Surefire et Failsafe exécutent les tests dans une JVM forkée sans console attachée (`System.console() == null`), les couleurs sont désactivées. Ajoutez `-Dspring.output.ansi.enabled=ALWAYS` à votre commande Maven pour retrouver la coloration syntaxique des logs.
+:::
+
 ## Couverture de code avec JaCoCo
 
 **JaCoCo** (*Java Code Coverage*) mesure les zones du code source exécutées pendant les tests :
