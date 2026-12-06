@@ -1,0 +1,377 @@
+---
+title: "Logger les requêtes SQL (datasource-proxy)"
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+La bibliothèque `net.ttddyy:datasource-proxy` permet d'intercepter **toutes** les requêtes SQL exécutées par l'application (JPA/Hibernate, `JdbcClient`, `JdbcTemplate`, JDBC direct…) afin de journaliser la requête, les paramètres bindés, la durée d'exécution et les requêtes lentes.
+
+Il s'agit d'une bibliothèque **JDBC pure**, sans dépendance à Spring Boot : elle n'impose ni de modifier le driver ou l'URL JDBC (contrairement à `p6spy`, qui n'est plus maintenu activement), ni de dépendre d'un starter tiers couplé aux API internes de Spring Boot. Elle ne bloque donc jamais une montée de version Spring Boot.
+
+## Mise en place
+
+<Steps>
+
+1. **Ajouter la dépendance `datasource-proxy` dans `pom.xml`**
+
+   ```xml title="pom.xml"
+   <properties>
+       <datasource-proxy.version>1.11.1</datasource-proxy.version>
+   </properties>
+
+   <dependencies>
+       <dependency>
+           <groupId>net.ttddyy</groupId>
+           <artifactId>datasource-proxy</artifactId>
+           <version>${datasource-proxy.version}</version>
+       </dependency>
+   </dependencies>
+   ```
+
+2. **Créer la classe de configuration `DataSourceProxyConfig.java`**
+
+   Cette classe lit ses propres propriétés `app.datasource-proxy.*` et enveloppe automatiquement le `DataSource` via un `BeanPostProcessor` lorsque `app.datasource-proxy.enabled=true` :
+
+   ```java title="src/main/java/fr/insee/formationapirest/config/DataSourceProxyConfig.java"
+   package fr.insee.formationapirest.config;
+
+   import java.util.concurrent.TimeUnit;
+
+   import javax.sql.DataSource;
+
+   import org.hibernate.engine.jdbc.internal.BasicFormatterImpl;
+   import org.jspecify.annotations.NullMarked;
+   import org.springframework.beans.factory.config.BeanPostProcessor;
+   import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+   import org.springframework.context.annotation.Bean;
+   import org.springframework.context.annotation.Configuration;
+   import org.springframework.core.env.Environment;
+
+   import net.ttddyy.dsproxy.listener.logging.SLF4JLogLevel;
+   import net.ttddyy.dsproxy.support.ProxyDataSource;
+   import net.ttddyy.dsproxy.support.ProxyDataSourceBuilder;
+
+   /**
+    * Configuration optionnelle d'un proxy JDBC autour du {@link DataSource} via {@code
+    * net.ttddyy:datasource-proxy}.
+    *
+    * <p><strong>Que fait {@code datasource-proxy} ?</strong> Il s'agit d'une bibliothèque JDBC pure
+    * (sans dépendance à Spring Boot) qui enveloppe le {@link DataSource} réel (ex. {@code
+    * HikariDataSource}) dans un {@link ProxyDataSource} transparent. À chaque requête SQL exécutée par
+    * JPA/Hibernate ou JDBC, le proxy intercepte l'appel pour journaliser la requête, les paramètres
+    * bindés, la durée d'exécution et les requêtes lentes, sans avoir à modifier l'URL JDBC ni le
+    * driver.
+    *
+    * <p><strong>Rôle des propriétés {@code app.datasource-proxy.*} :</strong> ces propriétés sont
+    * 100 % propres à cette classe de configuration (la bibliothèque {@code datasource-proxy} ne lit
+    * aucune propriété Spring). Si {@code app.datasource-proxy.enabled} n'est pas à {@code true},
+    * Spring ne charge pas du tout cette classe et le {@link DataSource} est utilisé directement sans
+    * aucun proxy ni surcoût.
+    *
+    * <p><strong>Pourquoi un {@link BeanPostProcessor} {@code static} sur {@code
+    * postProcessAfterInitialization} ?</strong> Cela permet d'envelopper le {@link DataSource}
+    * auto-configuré par Spring Boot une fois que toutes ses propriétés ({@code
+    * spring.datasource.hikari.*}) ont été appliquées, sans casser l'auto-configuration et sans forcer
+    * l'instanciation précoce de cette classe {@code @Configuration}.
+    */
+   @NullMarked
+   @Configuration(proxyBeanMethods = false)
+   @ConditionalOnProperty(name = "app.datasource-proxy.enabled", havingValue = "true")
+   public class DataSourceProxyConfig {
+
+       private static final String PREFIXE = "app.datasource-proxy.";
+
+       /**
+        * Déclaré {@code static} afin que Spring instancie ce {@link BeanPostProcessor} très tôt dans
+        * le cycle de vie du contexte sans forcer l'initialisation prématurée de la classe de
+        * configuration.
+        */
+       @Bean
+       public static BeanPostProcessor dataSourceProxyBeanPostProcessor(Environment environment) {
+           ParametresProxy parametres = ParametresProxy.depuis(environment);
+           return new DataSourceProxyBeanPostProcessor(parametres);
+       }
+
+       private static DataSource envelopperDataSource(
+               String nomBean, DataSource dataSource, ParametresProxy parametres) {
+           ProxyDataSourceBuilder builder = ProxyDataSourceBuilder.create(nomBean, dataSource);
+
+           // Journalisation de toutes les requêtes SQL (et de leurs paramètres) au niveau DEBUG
+           if (parametres.journaliserRequetes()) {
+               builder.logQueryBySlf4j(SLF4JLogLevel.DEBUG);
+           }
+           // Détection des requêtes lentes au niveau WARN (indépendante du log de toutes les requêtes)
+           if (parametres.journaliserRequetesLentes() && parametres.seuilRequeteLenteMs() > 0) {
+               builder.logSlowQueryBySlf4j(
+                       parametres.seuilRequeteLenteMs(), TimeUnit.MILLISECONDS, SLF4JLogLevel.WARN);
+           }
+           // Présentation multi-lignes (nom, durée, requête, paramètres) pour la lisibilité en local
+           if (parametres.multiligne()) {
+               builder.multiline();
+           }
+           // Indentation SQL via le formateur interne d'Hibernate déjà présent sur le classpath
+           if (parametres.formaterSql()) {
+               BasicFormatterImpl formateur = new BasicFormatterImpl();
+               builder.formatQuery(formateur::format);
+           }
+
+           return builder.build();
+       }
+
+       private record DataSourceProxyBeanPostProcessor(ParametresProxy parametres)
+               implements BeanPostProcessor {
+
+           @Override
+           public Object postProcessAfterInitialization(Object bean, String beanName) {
+               // Garde !(bean instanceof ProxyDataSource) pour éviter un double enveloppement
+               if (bean instanceof DataSource dataSource && !(bean instanceof ProxyDataSource)) {
+                   return envelopperDataSource(beanName, dataSource, parametres);
+               }
+               return bean;
+           }
+       }
+
+       private record ParametresProxy(
+               boolean journaliserRequetes,
+               boolean multiligne,
+               boolean formaterSql,
+               boolean journaliserRequetesLentes,
+               long seuilRequeteLenteMs) {
+
+           private static ParametresProxy depuis(Environment environment) {
+               return new ParametresProxy(
+                       environment.getProperty(PREFIXE + "log-queries", Boolean.class, true),
+                       environment.getProperty(PREFIXE + "multiline", Boolean.class, true),
+                       environment.getProperty(PREFIXE + "format-sql", Boolean.class, true),
+                       environment.getProperty(PREFIXE + "log-slow-queries", Boolean.class, true),
+                       environment.getProperty(PREFIXE + "slow-query-threshold-ms", Long.class, 5000L));
+           }
+       }
+   }
+   ```
+
+3. **Configurer les propriétés par défaut pour le local dans `application.properties`**
+
+   ```properties title="src/main/resources/application.properties"
+   # --- Proxy SQL (datasource-proxy) ---
+   # Les proprietes app.datasource-proxy.* sont propres a DataSourceProxyConfig (la bibliotheque ne lit aucune propriete Spring).
+   # Active ou desactive entierement le proxy JDBC (a false : aucun proxy cree, zero surcout ; ex. en CI ou si inutile en prod).
+   app.datasource-proxy.enabled=true
+   # Journalise chaque requete SQL executee (et ses parametres) au niveau DEBUG via SLF4J.
+   app.datasource-proxy.log-queries=true
+   # Niveau du logger interne de datasource-proxy : doit etre a DEBUG pour que log-queries=true affiche les requetes (root etant a INFO).
+   logging.level.net.ttddyy.dsproxy.listener=DEBUG
+   # Affiche l'enveloppe du log SQL sur plusieurs lignes (passer a false hors local / en NDJSON).
+   app.datasource-proxy.multiline=true
+   # Indente la requete SQL via Hibernate (passer a false hors local / en NDJSON).
+   app.datasource-proxy.format-sql=true
+   # Journalise en WARN toute requete depassant le seuil de duree ci-dessous (activable independamment de log-queries).
+   app.datasource-proxy.log-slow-queries=true
+   # Seuil en millisecondes au-dela duquel une requete est consideree comme lente (ex. 5000 ms = 5 s).
+   app.datasource-proxy.slow-query-threshold-ms=5000
+   ```
+
+</Steps>
+
+## Exemple de rendu et lecture des champs
+
+En mode local (`multiline=true` et `format-sql=true`), voici ce qu'affiche le logger `SLF4JQueryLoggingListener` pour un `INSERT` préparé en lot suivi d'un `SELECT` :
+
+```text
+DEBUG ... n.t.d.l.l.SLF4JQueryLoggingListener      : 
+Name:dataSource, Connection:73, Time:1, Success:True
+Type:Prepared, Batch:True, QuerySize:1, BatchSize:2
+Query:["
+    INSERT 
+    INTO
+        public.vin
+        (id, chateau, appellation, prix) 
+    VALUES
+        (?, ?, ?, ?)"]
+Params:[(1,Château Margaux,Margaux,500),(2,Château Cantemerle,Haut-Médoc,30.5)]
+
+DEBUG ... n.t.d.l.l.SLF4JQueryLoggingListener      : 
+Name:dataSource, Connection:75, Time:0, Success:True
+Type:Prepared, Batch:False, QuerySize:1, BatchSize:0
+Query:["
+    select
+        v1_0.id,
+        v1_0.appellation,
+        v1_0.chateau,
+        v1_0.prix 
+    from
+        public.vin v1_0 
+    where
+        v1_0.appellation=?"]
+Params:[(Margaux)]
+```
+
+| Champ | Signification |
+| :--- | :--- |
+| **`Name`** | Nom du bean `DataSource` enveloppé (utile si l'application utilise plusieurs bases de données) |
+| **`Connection`** | Numéro incrémental de la connexion JDBC utilisée (pratique pour regrouper les requêtes d'une même transaction) |
+| **`Time`** | Durée d'exécution JDBC côté driver en **millisecondes** |
+| **`Success`** | `True` si l'exécution a réussi, `False` si une `SQLException` a été levée |
+| **`Type`** | Type d'instruction JDBC : `Statement`, `Prepared` (`PreparedStatement`) ou `Callable` (procédure stockée) |
+| **`Batch`** | `True` lors d'un envoi par lot (`executeBatch()`), `False` pour une exécution unitaire |
+| **`QuerySize`** | Nombre de requêtes SQL distinctes dans l'appel (`1` même en batch sur un `PreparedStatement` comme ci-dessus où la même requête est répétée `BatchSize` fois ; supérieur à `1` uniquement avec un `Statement.addBatch(sql)` regroupant plusieurs ordres SQL différents) |
+| **`BatchSize`** | Nombre d'entrées dans le lot lorsque `Batch:True` (`0` hors batch) |
+| **`Query`** | Requête SQL envoyée au driver (indentée via Hibernate lorsque `format-sql=true`) |
+| **`Params`** | Valeurs réellement bindées sur les `?` (un tuple `(...)` par élément du lot en mode batch) |
+
+## Surcharges selon les environnements (local, CI, hors-prod, prod)
+
+Les propriétés `app.datasource-proxy.*` permettent d'adapter finement le comportement par environnement :
+
+| Environnement | `enabled` | `log-queries` | `log-slow-queries` | `slow-query-threshold-ms` | `multiline` | `format-sql` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Local (logs texte)** | `true` | `true` | `true` | `5000` | `true` | `true` |
+| **Pipeline CI** | `false` | — | — | — | — | — |
+| **Hors-prod (toutes les requêtes, NDJSON)** | `true` | `true` | `true` | `5000` | `false` | `false` |
+| **Prod (requêtes lentes uniquement, NDJSON)** | `true` | `false` | `true` | `2000` *(ou `5000`)* | `false` | `false` |
+| **Prod (sans proxy)** | `false` | — | — | — | — | — |
+
+Lorsque `app.datasource-proxy.enabled=false`, le proxy n'est pas instancié : les autres propriétés `app.datasource-proxy.*` ne sont pas lues et peuvent rester à leur valeur par défaut (`—`).
+
+### Logs NDJSON hors local : `multiline` vs `format-sql`
+
+Ces deux propriétés sont distinctes et agissent à deux endroits différents :
+
+- **`app.datasource-proxy.multiline`** formate l'**enveloppe du log** (`Name:...`, `Type:...`, `Query:...`, `Params:...`) sur plusieurs lignes plutôt que sur une seule ligne séparée par des virgules.
+- **`app.datasource-proxy.format-sql`** indente le **texte de la requête SQL** via `BasicFormatterImpl` d'Hibernate (`SELECT \n ... \n FROM ...`).
+
+Hors local — et tout particulièrement lorsque l'application émet des logs structurés au format **NDJSON** pour un collecteur (Loki, Kibana/Elasticsearch…) — il est recommandé de passer **les deux propriétés à `false`** :
+
+- chaque requête journalisée tient sur **une seule ligne compacte** dans le champ `"message"` du JSON (sans `\n` parasites ni coût CPU d'indentation SQL) ;
+- inutile d'activer `.asJson()` sur `ProxyDataSourceBuilder`, qui sérialiserait une chaîne JSON échappée à l'intérieur d'un événement déjà encodé en NDJSON.
+
+:::tip[Désactivation dans le pipeline CI]
+Pour ne pas noyer la sortie console du pipeline avec toutes les requêtes SQL des tests d'intégration, surchargez `-Dapp.datasource-proxy.enabled=false` dans les options Maven de votre CI. Consultez [Intégration Cucumber dans GitLab CI](/formation-api-rest/tests/cucumber-gitlab/) pour les autres réglages de réduction des logs dans le pipeline.
+:::
+
+:::caution[Usage en production]
+Les requêtes SQL n'ont pas vocation à être logguées en production (volume de logs excessif et risque d'exposition de données sensibles) : elles sont uniquement destinées au **local** et au **hors-production**, afin d'observer les requêtes réellement exécutées et de vérifier la bonne configuration de JPA (détecter les *N+1 select*, vérifier les jointures et le batching). En production, seule la détection des requêtes lentes (`log-slow-queries=true` avec `log-queries=false` et un seuil adapté) peut éventuellement rester active en `WARN`.
+:::
+
+## Test unitaire recommandé
+
+<details>
+<summary>Test unitaire léger (DataSourceProxyConfigTest.java)</summary>
+
+Même si `DataSourceProxyConfig` ne porte pas de logique métier, conserver ce test autonome (`< 2 s`) présente deux intérêts concrets :
+
+- **Couverture SonarQube** : comme le proxy est désactivé dans le pipeline CI (`-Dapp.datasource-proxy.enabled=false`), `DataSourceProxyConfig` afficherait `0 %` de couverture sans ce test unitaire.
+- **Filet de sécurité sur les montées de version** : valide à chaque mise à jour que le `BeanPostProcessor` Spring et `BasicFormatterImpl` (classe interne d'Hibernate) fonctionnent toujours ensemble.
+
+```java title="src/test/java/fr/insee/formationapirest/config/DataSourceProxyConfigTest.java"
+package fr.insee.formationapirest.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import java.util.List;
+
+import javax.sql.DataSource;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import net.ttddyy.dsproxy.listener.QueryExecutionListener;
+import net.ttddyy.dsproxy.listener.logging.SLF4JQueryLoggingListener;
+import net.ttddyy.dsproxy.listener.logging.SLF4JSlowQueryListener;
+import net.ttddyy.dsproxy.support.ProxyDataSource;
+
+/**
+ * Tests unitaires de {@link DataSourceProxyConfig}.
+ *
+ * <p>À conserver malgré l'absence de logique métier : garantit la couverture SonarQube (le proxy
+ * étant désactivé en CI via {@code app.datasource-proxy.enabled=false}) et sert de filet de
+ * sécurité lors des montées de version Spring Boot, Hibernate ({@code BasicFormatterImpl}) ou
+ * {@code datasource-proxy}.
+ */
+class DataSourceProxyConfigTest {
+
+    private final ApplicationContextRunner contextRunner =
+            new ApplicationContextRunner()
+                    .withUserConfiguration(DataSourceProxyConfig.class)
+                    .withBean("dataSource", DataSource.class, () -> mock(DataSource.class));
+
+    @Test
+    void neDoitPasActiverLeProxyParDefaut() {
+        contextRunner.run(
+                context -> {
+                    assertThat(context).doesNotHaveBean("dataSourceProxyBeanPostProcessor");
+                    assertThat(context.getBean("dataSource", DataSource.class))
+                            .isNotInstanceOf(ProxyDataSource.class);
+                });
+    }
+
+    @Test
+    void doitEnvelopperLeDataSourceEnModeLocalParDefaut() {
+        contextRunner
+                .withPropertyValues("app.datasource-proxy.enabled=true")
+                .run(
+                        context -> {
+                            ProxyDataSource proxy =
+                                    context.getBean("dataSource", ProxyDataSource.class);
+                            assertThat(proxy.getDataSourceName()).isEqualTo("dataSource");
+                            assertThat(listenersDe(proxy))
+                                    .hasAtLeastOneElementOfType(SLF4JQueryLoggingListener.class)
+                                    .hasAtLeastOneElementOfType(SLF4JSlowQueryListener.class);
+
+                            BeanPostProcessor postProcessor =
+                                    context.getBean(
+                                            "dataSourceProxyBeanPostProcessor",
+                                            BeanPostProcessor.class);
+                            assertThat(
+                                            postProcessor.postProcessAfterInitialization(
+                                                    proxy, "dataSource"))
+                                    .isSameAs(proxy);
+                            assertThat(
+                                            postProcessor.postProcessAfterInitialization(
+                                                    "autreBean", "autreBean"))
+                                    .isEqualTo("autreBean");
+                        });
+    }
+
+    @Test
+    void doitPermettreDeJournaliserUniquementLesRequetesLentes() {
+        contextRunner
+                .withPropertyValues(
+                        "app.datasource-proxy.enabled=true",
+                        "app.datasource-proxy.log-queries=false",
+                        "app.datasource-proxy.log-slow-queries=true",
+                        "app.datasource-proxy.multiline=false",
+                        "app.datasource-proxy.format-sql=false",
+                        "app.datasource-proxy.slow-query-threshold-ms=1000")
+                .run(
+                        context -> {
+                            ProxyDataSource proxy =
+                                    context.getBean("dataSource", ProxyDataSource.class);
+                            assertThat(listenersDe(proxy))
+                                    .singleElement()
+                                    .isInstanceOf(SLF4JSlowQueryListener.class);
+                        });
+    }
+
+    private static List<QueryExecutionListener> listenersDe(ProxyDataSource proxy) {
+        return proxy.getProxyConfig().getQueryListener().getListeners();
+    }
+}
+```
+
+</details>
+
+:::note[Utilisation hors Spring Boot (Java pur, Jakarta EE, batchs…)]
+Seule la classe `DataSourceProxyConfig` est propre à Spring Boot : la bibliothèque `datasource-proxy` fonctionne dans n'importe quelle application Java utilisant un `DataSource` (HikariCP, JNDI sur Tomcat/WildFly, batchs…). Il suffit d'envelopper directement la source de données à sa création ou récupération :
+
+```java
+DataSource dataSource = ProxyDataSourceBuilder.create(realDataSource)
+        .logQueryBySlf4j(SLF4JLogLevel.DEBUG)
+        .multiline()
+        .build();
+```
+
+*(Sans Hibernate sur le classpath, retirez simplement `BasicFormatterImpl`.)* Seule exception par rapport à `p6spy` : les anciennes applications qui n'utilisent pas de `DataSource` et ouvrent leurs connexions en dur via `DriverManager.getConnection(...)`.
+:::

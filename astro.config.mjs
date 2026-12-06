@@ -182,6 +182,7 @@ export default defineConfig({
 					label: 'Accès aux données SQL & Performance',
 					items: [
 						{ slug: 'acces-donnees/rappels-jpa' },
+						{ slug: 'acces-donnees/datasource-proxy' },
 						{ slug: 'acces-donnees/spring-data-jpa' },
 						{ slug: 'acces-donnees/jdbc-et-batching' },
 						{ slug: 'acces-donnees/extraction-gros-volumes' },

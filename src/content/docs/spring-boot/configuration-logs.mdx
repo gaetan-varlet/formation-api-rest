@@ -2,7 +2,7 @@
 title: "Configuration des logs"
 ---
 
-import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 import TechIcon from '../../../components/TechIcon.astro';
 
 ## Configuration de Logback
@@ -106,7 +106,7 @@ Deux **alternatives indépendantes** existent pour afficher les requêtes SQL en
 | Approche | Mise en place | Richesse des logs |
 | :--- | :--- | :--- |
 | **Option 1 — Hibernate** | <TechIcon name="lucide:zap" /> **Très rapide** (2 propriétés) | Requêtes générées par Hibernate uniquement, avec des `?` à la place des valeurs |
-| **Option 2 — `p6spy`** | <TechIcon name="wrench" /> **Plus longue** (dépendance + driver + fichier dédié) | **Toutes** les requêtes SQL (Hibernate + JDBC), **avec les valeurs réelles des paramètres** et le temps d'exécution |
+| **Option 2 — Proxy JDBC (`datasource-proxy`)** | <TechIcon name="wrench" /> **Complète** (dépendance + classe de conf + properties) | **Toutes** les requêtes SQL (Hibernate + JDBC), **avec les valeurs réelles des paramètres**, durée et détection des requêtes lentes |
 
 <Tabs>
 <TabItem label="Option 1 : Simple (Hibernate)">
@@ -121,11 +121,17 @@ spring.jpa.properties.hibernate.format_sql=true
 - Les requêtes SQL qui ne passent pas par Hibernate (`JdbcTemplate`, `JdbcClient`, JDBC direct…) ne sont pas logguées.
 
 </TabItem>
-<TabItem label="Option 2 : Complète (p6spy)">
+<TabItem label="Option 2 : Complète (proxy JDBC)">
 
-**p6spy** intercepte le driver JDBC pour afficher **toutes** les requêtes SQL complètes avec leurs **valeurs de paramètres** et le temps d'exécution.
+Pour journaliser **toutes** les requêtes (Hibernate + JDBC) avec les valeurs des paramètres et les temps d'exécution, on utilise un proxy JDBC autour du `DataSource`. Deux bibliothèques existent dans l'écosystème Java :
 
-<Steps>
+- **`datasource-proxy` (`net.ttddyy:datasource-proxy`, recommandée)** : bibliothèque JDBC pure et maintenue activement, sans dépendance à Spring Boot. Elle ne nécessite de modifier ni le driver ni l'URL JDBC, gère la détection des requêtes lentes en `WARN` et se pilote finement par environnement.
+- **`p6spy` (historique)** : solution plus ancienne qui n'est plus maintenue activement, mais reste très simple à brancher si vous l'utilisez déjà sur des projets existants (driver `P6SpyDriver`, préfixe d'URL `jdbc:p6spy:` et fichier `spy.properties`).
+
+Consultez la fiche dédiée [Logger les requêtes SQL (datasource-proxy)](/formation-api-rest/acces-donnees/datasource-proxy/) pour la mise en place complète (dépendance Maven, classe `DataSourceProxyConfig`, surcharges par environnement et lecture des logs).
+
+<details>
+<summary>Configuration de p6spy (alternative historique)</summary>
 
 1. **Ajouter la dépendance dans `pom.xml`**
 
@@ -158,11 +164,11 @@ spring.jpa.properties.hibernate.format_sql=true
    excludecategories=info,debug,result,resultset,batch
    ```
 
-</Steps>
+</details>
 
 </TabItem>
 </Tabs>
 
-:::caution[Usage réservé au développement]
-N'activez pas `p6spy` (ni `show-sql`) en production : l'interception et l'affichage de toutes les requêtes avec leurs données en clair dégradent les performances et peuvent exposer des informations sensibles dans les logs.
+:::caution[Usage réservé au local et au hors-production]
+Les requêtes SQL n'ont pas vocation à être logguées en production (volume de logs excessif et risque d'exposition de données sensibles) : elles sont uniquement utiles en **local** et en **hors-production** pour vérifier les requêtes réellement exécutées et s'assurer de la bonne configuration de JPA (éviter les *N+1 select*, contrôler les jointures et le batching). Avec `datasource-proxy`, seule la détection des requêtes lentes (`log-slow-queries=true` avec `log-queries=false`) peut éventuellement rester activée en `WARN` en production.
 :::
