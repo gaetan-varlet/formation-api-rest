@@ -67,29 +67,36 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
    ```java title="SecurityConfigurationKeycloakImpl.java"
    @ConditionalOnProperty(name = "formationapirest.security", havingValue = "keycloak")
    @Configuration
-   @EnableMethodSecurity(prePostEnabled = true, securedEnabled = true, jsr250Enabled = true)
+   // Active l'annotation standard Jakarta @RolesAllowed("...") sur les contrôleurs
+   @EnableMethodSecurity(jsr250Enabled = true)
    public class SecurityConfigurationKeycloakImpl {
 
-       @Value("${spring.h2.console.enabled:false}")
-       private boolean h2Enable;
+       private final boolean h2ConsoleEnabled;
+
+       public SecurityConfigurationKeycloakImpl(
+           @Value("${spring.h2.console.enabled:false}") boolean h2ConsoleEnabled
+       ) {
+           this.h2ConsoleEnabled = h2ConsoleEnabled;
+       }
 
        @Bean
-       public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-           // Le filtre CORS doit passer en premier pour autoriser les requêtes cross-origin
+       public SecurityFilterChain filterChain(HttpSecurity http) {
+           // Active le CORS avant les contrôles de sécurité
            http.cors(Customizer.withDefaults());
-           // Désactivation du CSRF et des sessions serveur (API REST stateless sans cookies)
+           // Protection CSRF inutile pour une API stateless sans authentification par cookie
            http.csrf(AbstractHttpConfigurer::disable);
-           http.sessionManagement(session -> session
-               .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
-               .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-           // Authentification JWT : Bearer classique ou DPoP (jeton lié à la clé du client)
+           // Aucune HttpSession serveur créée et aucun cookie JSESSIONID envoyé : chaque appel doit
+           // embarquer son jeton JWT
+           http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+           // Valide les jetons JWT (Bearer ou DPoP) selon la config Keycloak d'application.properties
            http.oauth2ResourceServer(oauth2 -> oauth2
                .jwt(Customizer.withDefaults())
                .dPoP(Customizer.withDefaults()));
            // Règles d'accès aux routes
            http.authorizeHttpRequests(this::authorizedUrls);
-           // Autorise l'affichage en frame pour la console H2 uniquement en local (risque de clickjacking)
-           if (h2Enable) {
+           // La console H2 utilise des <frame> HTML : on les autorise uniquement en local
+           // (en production, X-Frame-Options reste à DENY par défaut contre le clickjacking)
+           if (h2ConsoleEnabled) {
                http.headers(headers -> headers.frameOptions(FrameOptionsConfig::sameOrigin));
            }
            return http.build();
@@ -105,7 +112,7 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
                .requestMatchers("/environnement").hasRole("ADMIN_XXX");
 
            // Console H2 autorisée uniquement en local si activée
-           if (h2Enable) {
+           if (h2ConsoleEnabled) {
                authorize.requestMatchers("/h2-console/**").permitAll();
            }
 
@@ -122,11 +129,19 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
 - Pour activer le bouton **Authorize** dans Swagger UI avec Keycloak, complétez `OpenApiConfiguration` comme indiqué dans [Documenter son API avec Swagger](/formation-api-rest/api-rest/swagger/#intégrer-lauthentification-keycloak-oauth2).
 :::
 
+### Choisir la règle par défaut sur `anyRequest()`
+
+Selon le périmètre d'accès de votre API, trois stratégies s'offrent à vous pour la règle finale de `authorizedUrls` :
+
+- **`authorize.anyRequest().denyAll()`** : approche liste blanche stricte, adaptée aux petites API où chaque route est déclarée explicitement dans `SecurityConfiguration` (avec ou sans `@RolesAllowed` en complément).
+- **`authorize.anyRequest().authenticated()`** : adaptée à une API ouverte à tout utilisateur authentifié (par exemple tous les agents connectés), en gérant les droits fins sur chaque endpoint via `@RolesAllowed(...)`.
+- **`authorize.anyRequest().hasAnyRole("USER_APP", "ADMIN_APP")`** : adaptée à une API réservée à une population habilitée (seuls les utilisateurs possédant l'un des rôles de l'application entrent), tout en affinant les droits sur chaque endpoint via `@RolesAllowed("ADMIN_APP")`. Cette approche apporte une **défense en profondeur** appréciable : même en cas d'oubli d'une annotation sur un nouvel endpoint, aucun utilisateur extérieur aux rôles de l'application ne peut y accéder.
+
 ## Exploiter les rôles et l'identité dans un contrôleur
 
 ### Protéger un endpoint par annotation
 
-Grâce à `jsr250Enabled = true` sur `@EnableMethodSecurity`, vous pouvez restreindre l'accès directement au niveau d'une méthode avec `@RolesAllowed` (ou `@PreAuthorize` avec `prePostEnabled = true`) :
+Grâce à `jsr250Enabled = true` sur `@EnableMethodSecurity`, vous pouvez restreindre l'accès directement au niveau d'une méthode avec `@RolesAllowed` (ou `@PreAuthorize`, activé par défaut) :
 
 ```java
 @RolesAllowed("ADMIN_TOUCAN")

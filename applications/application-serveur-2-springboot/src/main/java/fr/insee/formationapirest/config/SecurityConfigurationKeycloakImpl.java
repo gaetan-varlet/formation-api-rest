@@ -13,67 +13,70 @@ import org.springframework.security.config.annotation.web.configurers.AuthorizeH
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer.FrameOptionsConfig;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 
+/**
+ * Configuration de la sécurité HTTP de l'API (Spring Security) : API stateless sécurisée par
+ * jetons JWT Keycloak, CORS et droits d'accès sur les routes.
+ */
 @ConditionalOnProperty(name = "formationapirest.security", havingValue = "keycloak")
 @Configuration
-@EnableMethodSecurity(prePostEnabled = true, securedEnabled = true, jsr250Enabled = true)
+// Active l'annotation standard Jakarta @RolesAllowed("...") sur les contrôleurs
+@EnableMethodSecurity(jsr250Enabled = true)
 public class SecurityConfigurationKeycloakImpl {
 
-    @Value("${spring.h2.console.enabled}")
-    private boolean h2Enable;
+    private static final String[] URLS_SWAGGER = {
+        "/", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"
+    };
+    private static final String[] URLS_PUBLIQUES = {"/vin", "/vin/**", "/hello"};
+    private static final String[] URLS_AUTHENTIFIEES = {"/mon-nom", "/hello-secured"};
+    private static final String[] URLS_ADMIN = {"/environnement"};
+
+    private final boolean h2ConsoleEnabled;
+
+    public SecurityConfigurationKeycloakImpl(
+            @Value("${spring.h2.console.enabled:false}") boolean h2ConsoleEnabled) {
+        this.h2ConsoleEnabled = h2ConsoleEnabled;
+    }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) {
-        // fonctionnement du filtre CORS avec Spring Security
-        // chargement de la configuration CORS définie dans un Bean
-        // CORS doit être traité en premier, sinon Spring Secu rejettera la demande
+        // Active le CORS avant les contrôles de sécurité
         http.cors(Customizer.withDefaults());
-        // désactivation CSRF car API (ne pas faire dans le cas d'une appli avec JSP)
+        // Protection CSRF inutile pour une API stateless sans authentification par cookie
         http.csrf(AbstractHttpConfigurer::disable);
-        // désactivation des cookies de session
-        // (ne pas faire dans le cas d'une appli avec JSP)
+        // Aucune HttpSession serveur créée et aucun cookie JSESSIONID envoyé : chaque appel doit
+        // embarquer son jeton JWT
         http.sessionManagement(
-                session -> session.sessionAuthenticationStrategy(
-                        new NullAuthenticatedSessionStrategy())
-                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-        // authentification JWT : Bearer classique ou en DPoP (jeton lié à la clé du client, inutilisable s'il fuite)
-        http.oauth2ResourceServer( oauth2 -> oauth2.jwt(Customizer.withDefaults()).dPoP(Customizer.withDefaults()));
-        // gestion des rôles
-        http.authorizeHttpRequests(this::authorizedUrls);
-        // autorisation d'afficher des frames dans l'appli pour afficher la console h2
-        // (risque de clickjacking, à faire uniquement en local)
-        if (h2Enable) {
+                session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        // Valide les jetons JWT (Bearer ou DPoP) selon la config Keycloak d'application.properties
+        http.oauth2ResourceServer(
+                oauth2 -> oauth2.jwt(Customizer.withDefaults()).dPoP(Customizer.withDefaults()));
+        http.authorizeHttpRequests(this::configurerAutorisationsUrls);
+        // La console H2 utilise des <frame> HTML : on les autorise uniquement en local
+        // (en production, X-Frame-Options reste à DENY par défaut contre le clickjacking)
+        if (h2ConsoleEnabled) {
             http.headers(headers -> headers.frameOptions(FrameOptionsConfig::sameOrigin));
         }
         return http.build();
     }
 
-    private void authorizedUrls(
-            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry authorize) {
-        String[] urlsSwagger = { "/", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**" };
-        String[] publicUrls = { "/vin", "/vin/**", "/hello" };
-        String[] restrictedUrls = { "/mon-nom", "/hello-secured" };
-        String[] adminUrls = { "/environnement" };
-        // gestions de nos endpoints
-        for (String url : urlsSwagger) {
-            authorize.requestMatchers(HttpMethod.GET, url).permitAll();
-        }
-        for (String url : publicUrls) {
-            authorize.requestMatchers(HttpMethod.GET, url).permitAll();
-        }
-        for (String url : restrictedUrls) {
-            authorize.requestMatchers(url).authenticated();
-        }
-        for (String url : adminUrls) {
-            authorize.requestMatchers(url).hasRole("ADMIN_TOUCAN");
-        }
-        // console h2 à activer uniquement en local
-        if (h2Enable) {
+    private void configurerAutorisationsUrls(
+            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+                    authorize) {
+        authorize
+                .requestMatchers(HttpMethod.GET, URLS_SWAGGER)
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, URLS_PUBLIQUES)
+                .permitAll()
+                .requestMatchers(URLS_AUTHENTIFIEES)
+                .authenticated()
+                .requestMatchers(URLS_ADMIN)
+                .hasRole("ADMIN_TOUCAN");
+        // Console H2 autorisée uniquement en local si activée
+        if (h2ConsoleEnabled) {
             authorize.requestMatchers("/h2-console/**").permitAll();
         }
-        // interdiction de toutes les autres requêtes
+        // Toutes les autres requêtes exigent au minimum un jeton JWT valide
         authorize.anyRequest().authenticated();
     }
-
 }
