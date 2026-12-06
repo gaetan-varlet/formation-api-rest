@@ -75,7 +75,7 @@ Il s'agit d'une bibliothèque **JDBC pure**, sans dépendance à Spring Boot : e
     * l'instanciation précoce de cette classe {@code @Configuration}.
     */
    @NullMarked
-   @Configuration(proxyBeanMethods = false)
+   @Configuration
    @ConditionalOnProperty(name = "app.datasource-proxy.enabled", havingValue = "true")
    public class DataSourceProxyConfig {
 
