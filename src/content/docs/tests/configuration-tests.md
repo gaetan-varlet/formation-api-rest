@@ -68,7 +68,7 @@ mvn test-compile failsafe:integration-test failsafe:verify -Dit.test=VinControll
 ```
 
 :::tip[Conserver les couleurs Spring Boot dans le terminal]
-Par défaut, Spring Boot détecte automatiquement si la sortie est un terminal interactif (`DETECT`). Comme Surefire et Failsafe exécutent les tests dans une JVM forkée sans console attachée (`System.console() == null`), les couleurs sont désactivées. Ajoutez `-Dspring.output.ansi.enabled=ALWAYS` à votre commande Maven pour retrouver la coloration syntaxique des logs.
+Si `spring.output.ansi.enabled=ALWAYS` est déjà défini dans `application.properties` (voir [Configuration des logs](/formation-api-rest/spring-boot/configuration-logs/)), les couleurs restent actives automatiquement. Sinon (mode `DETECT` par défaut), Spring Boot désactive les couleurs lorsque Surefire ou Failsafe exécutent les tests dans une JVM forkée sans console attachée (`System.console() == null`) : ajoutez alors `-Dspring.output.ansi.enabled=ALWAYS` à votre commande Maven.
 :::
 
 ## Couverture de code avec JaCoCo

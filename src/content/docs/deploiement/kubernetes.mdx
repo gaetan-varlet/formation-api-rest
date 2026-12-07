@@ -36,7 +36,7 @@ Le déploiement conteneurisé sur **Kubernetes** est aujourd'hui le mode standar
 
 :::tip[Rappels Spring Boot pour Kubernetes]
 - **Livrable unique :** injectez les paramètres propres à chaque environnement via des variables d'environnement (`ConfigMap` / `Secret`) plutôt que de construire une image par environnement (voir [Packaging et configuration par environnement](/formation-api-rest/deploiement/packaging-environnements/)).
-- **Logs :** écrivez uniquement sur la console (`stdout`), la plateforme se charge de les collecter ([Configuration des logs](/formation-api-rest/spring-boot/configuration-logs/)).
+- **Logs :** écrivez uniquement sur la console (`stdout`), la plateforme se charge de les collecter ([Configuration des logs](/formation-api-rest/spring-boot/configuration-logs/)). Si `spring.output.ansi.enabled=ALWAYS` est défini en local, surchargez avec `SPRING_OUTPUT_ANSI_ENABLED=NEVER` dans le déploiement afin d'éviter les codes d'échappement ANSI dans Grafana/Loki ou Elasticsearch.
 - **Supervision :** exposez `/actuator/health` pour permettre à Kubernetes de vérifier l'état de l'application ([Actuator](/formation-api-rest/deploiement/actuator/)).
 :::
 

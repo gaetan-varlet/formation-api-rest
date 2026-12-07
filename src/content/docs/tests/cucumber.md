@@ -477,4 +477,4 @@ mvn test-compile failsafe:integration-test failsafe:verify \
   -Dcucumber.filter.tags="@monTag"
 ```
 
-Ajoutez `-Dspring.output.ansi.enabled=ALWAYS` pour conserver la coloration ANSI des logs Spring Boot dans le terminal (voir [Configuration pour les tests](/formation-api-rest/tests/configuration-tests/#lancer-un-test-ciblé-en-ligne-de-commande)).
+Si `spring.output.ansi.enabled=ALWAYS` n'est pas déjà défini dans `application.properties`, ajoutez `-Dspring.output.ansi.enabled=ALWAYS` à la commande pour conserver la coloration ANSI des logs Spring Boot dans le terminal (voir [Configuration pour les tests](/formation-api-rest/tests/configuration-tests/#lancer-un-test-ciblé-en-ligne-de-commande)).

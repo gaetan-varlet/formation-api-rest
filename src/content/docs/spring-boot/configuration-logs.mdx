@@ -15,6 +15,8 @@ Les niveaux de logs se configurent directement via les properties :
 # Niveaux de logs (ERROR, WARN, INFO, DEBUG, TRACE)
 logging.level.root=INFO
 logging.level.fr.insee=DEBUG
+# Coloration ANSI des logs en local (surcharger avec NEVER hors local / sur Kubernetes)
+spring.output.ansi.enabled=ALWAYS
 ```
 
 Les niveaux suivent une **hiérarchie stricte** (du plus grave au plus détaillé) : activer un niveau affiche automatiquement tous les niveaux plus critiques situés au-dessus (ainsi, `INFO` affiche `INFO`, `WARN` et `ERROR`, et masque `DEBUG` et `TRACE`).
@@ -29,6 +31,10 @@ Les niveaux suivent une **hiérarchie stricte** (du plus grave au plus détaill�
 
 :::tip[Cibler par package plutôt que tout passer en `DEBUG`]
 Gardez `logging.level.root=INFO` pour ne pas être noyé par les logs internes des frameworks (Spring, Tomcat, Hibernate…), et passez uniquement votre package (`fr.insee`) — ou ponctuellement un package tiers précis comme `logging.level.org.springframework.security=DEBUG` — en `DEBUG` lors d'un diagnostic. *(Le niveau `OFF` permet à l'inverse de couper totalement un logger.)*
+:::
+
+:::tip[Coloration ANSI : `ALWAYS` en local, `NEVER` hors local]
+Par défaut (`DETECT`), Spring Boot désactive les couleurs dès que `System.console() == null` (console Run d'IntelliJ, Git Bash sous Windows, JVM forkées par Maven). Définir `spring.output.ansi.enabled=ALWAYS` dans `application.properties` rétablit la coloration en local. En contrepartie, surchargez avec `spring.output.ansi.enabled=NEVER` (ou la variable d'environnement `SPRING_OUTPUT_ANSI_ENABLED=NEVER`) sur Kubernetes et les environnements déployés afin d'éviter les séquences d'échappement ANSI (`\u001b[...]`) dans les outils de centralisation de logs (Grafana/Loki, Elasticsearch/Kibana) ou les fichiers de logs.
 :::
 
 <details>
