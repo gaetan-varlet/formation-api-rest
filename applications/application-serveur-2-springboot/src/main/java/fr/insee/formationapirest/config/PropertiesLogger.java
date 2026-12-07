@@ -46,6 +46,9 @@ public class PropertiesLogger implements ApplicationListener<ApplicationEnvironm
 
     private static final String MASQUE_IDENTIFIANTS_URL = "://" + MASQUE + "@";
 
+    private static final String SEPARATEUR =
+            "============================================================================";
+
     /*
      * Toute clé contenant l'un de ces mots-clés (insensible à la casse) voit sa valeur remplacée
      * par MASQUE.
@@ -79,9 +82,11 @@ public class PropertiesLogger implements ApplicationListener<ApplicationEnvironm
      * Complète le masquage par nom de clé en neutralisant les identifiants "user:password"
      * directement présents dans une URL (ex. JDBC, proxy HTTP).
      * Précompilé en constante pour éviter toute recompilation à chaque propriété parcourue.
+     * L'exclusion de ':' côté utilisateur et les quantificateurs possessifs ('++') garantissent
+     * un temps d'exécution linéaire sans backtracking (prévention ReDoS).
      */
     private static final Pattern PATTERN_IDENTIFIANTS_URL =
-            Pattern.compile("://[^/@\\s]+:[^/@\\s]+@");
+            Pattern.compile("://[^:/@\\s]++:[^/@\\s]++@");
 
     @Override
     public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
@@ -92,9 +97,9 @@ public class PropertiesLogger implements ApplicationListener<ApplicationEnvironm
 
         ConfigurableEnvironment environment = event.getEnvironment();
 
-        log.info("============================================================================");
+        log.info(SEPARATEUR);
         log.info("                            Valeurs des properties                          ");
-        log.info("============================================================================");
+        log.info(SEPARATEUR);
 
         environment.getPropertySources().stream()
                 .<String>mapMulti((source, consumer) -> {
@@ -112,7 +117,7 @@ public class PropertiesLogger implements ApplicationListener<ApplicationEnvironm
                 .sorted()
                 .forEach(cle -> log.info("{} = {}", cle, resoudreValeurMasquee(cle, environment)));
 
-        log.info("============================================================================");
+        log.info(SEPARATEUR);
     }
 
     private static String resoudreValeurMasquee(String cle, Environment environment) {
