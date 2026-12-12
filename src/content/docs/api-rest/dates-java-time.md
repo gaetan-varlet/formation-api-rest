@@ -57,6 +57,14 @@ Prenons un exemple concret : votre API enregistre **le 15 janvier 2026 à 10 h 0
 Si votre métier a réellement besoin de retenir le fuseau d'un utilisateur (par exemple pour un agenda multi-fuseaux ou une tâche planifiée future récurrente à « 9 h 00 locales » en `America/Martinique` vs `Europe/Paris`), stockez l'`Instant` (ou `LocalDateTime`) **et** le nom du fuseau IANA dans une colonne `VARCHAR` séparée (`"America/Martinique"`), puis reconstruisez le `ZonedDateTime` en Java.
 :::
 
+## Côté client (navigateur / JavaScript)
+
+Le type choisi dans le contrat JSON a un impact direct sur un front-end (React, Angular, Vue…) qui parse les dates avec `new Date(isoString)` :
+
+- **`Instant` (`...Z`) et `OffsetDateTime` (`...+01:00`) :** les deux sont **transparents et identiques** pour `new Date(...)`. Le navigateur connaît l'instant exact et le convertit automatiquement dans le fuseau de l'utilisateur (`10 h 00` à Paris, `05 h 00` en Martinique `UTC-04:00`).
+- **`LocalDateTime` (`2026-01-15T10:00:00`, sans `Z` ni `+01:00`) :** `new Date(...)` suppose que l'heure est dans le fuseau local du navigateur. Un traitement terminé à `10 h 00` à Paris apparaît à `10 h 00` en Martinique alors qu'il n'est que `05 h 00` chez l'utilisateur, ce qui fausse aussi les délais relatifs *(« dans 5 heures » au lieu de « il y a 5 minutes »)*.
+- **Piège JS sur `LocalDate` (`2026-01-15`, sans heure) :** `new Date("2026-01-15")` est interprété par JavaScript comme **minuit UTC** (`00:00Z`), soit la veille à `20 h 00` en Martinique (`14/01/2026`) — un bug invisible en métropole (`01 h 00` le `15/01`). Côté front, formatez avec `{ timeZone: "UTC" }` ou un parser dédié (`parseISO` de `date-fns`).
+
 ## Durée physique (`Duration`) vs calcul calendaire (`Period`)
 
 `java.time` distingue deux façons d'ajouter ou de mesurer du temps :
@@ -144,10 +152,9 @@ Spring Boot ne déclare pas de bean `Clock` par défaut. Si une classe utilitair
 
 </details>
 
-:::tip[Les 3 réflexes à retenir]
-- **Dans la majorité des nouveaux projets :** `LocalDate` (`DATE`) pour les dates sans heure, `Instant` (`TIMESTAMP WITH TIME ZONE`) pour les horodatages en base, et un bean `Clock` sur `Europe/Paris` pour tout calcul lié à l'heure locale.
-- **Contrat JSON en heure française (`+01:00`) :** gardez `Instant` dans l'entité JPA et convertissez en `OffsetDateTime` uniquement dans le mapper (`instant.atZone(clock.getZone()).toOffsetDateTime()`).
-- **Application existante en `LocalDateTime` + `TIMESTAMP` :** inutile de lancer une lourde migration SQL ; verrouiller `Europe/Paris` dans `Clock` élimine déjà les dérives entre poste local et serveur/CI.
+:::tip[Les 2 réflexes à retenir]
+- **Dans la majorité des projets :** `LocalDate` (`DATE`) pour les dates sans heure, `Instant` (`TIMESTAMP WITH TIME ZONE`) pour les horodatages en base, et un bean `Clock` sur `Europe/Paris` pour tout calcul lié à l'heure locale.
+- **Contrat JSON en heure française (`+01:00`) :** gardez `Instant` dans l'entité JPA et convertissez en `OffsetDateTime` uniquement dans le mapper (`instant.atZone(TimeConfig.APP_ZONE).toOffsetDateTime()`).
 
 Pour le tableau complet des types SQL (PostgreSQL / H2), voir [Correspondance des types Java et SQL](/formation-api-rest/acces-donnees/rappels-jpa/#correspondance-des-types-java-et-sql-postgresql--h2).
 :::
