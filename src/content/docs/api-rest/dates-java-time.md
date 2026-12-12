@@ -12,33 +12,31 @@ Avant de choisir un type Java, trois notions suffisent à comprendre les classes
 - **Décalage horaire (*offset*, ex. `+01:00`, `+02:00`) :** la différence entre une heure locale et UTC **à un instant précis**. Il ne dit pas où l'on se trouve ni quand l'heure changera.
 - **Fuseau horaire (*time zone*, ex. `Europe/Paris`) :** une zone géographique qui définit **quel décalage s'applique à chaque date** *(pour `Europe/Paris` : `+01:00` en hiver, `+02:00` en été)*. C'est ce changement de décalage qui crée deux cas particuliers par an : fin mars le créneau `02:00–03:00` n'existe pas, et fin octobre il se produit deux fois (`02:30` en `+02:00`, puis `02:30` en `+01:00`).
 
-## Les types `java.time` : comparaison et choix
+## Comprendre les 5 types `java.time`
 
-Depuis Java 8, le package **`java.time`** fournit des types immuables et explicites qui remplacent `java.util.Date` et `Calendar`. Le choix du type impacte directement le code Java, le contrat JSON sérialisé par Jackson et le type de colonne SQL côté PostgreSQL / H2.
+Depuis Java 8, le package **`java.time`** fournit des types immuables et explicites qui remplacent `java.util.Date` et `Calendar`. Le choix du type détermine quelles informations l'objet porte en mémoire, son format JSON et la colonne SQL associée.
 
-Tous les exemples JSON ci-dessous représentent **le même instant** : le **15 janvier 2026 à 10 h 00 heure de Paris** (`Europe/Paris`, soit `UTC+01:00` en hiver, donc `09:00:00Z` en UTC). `OffsetDateTime` et `LocalDateTime` calculent cette heure locale à partir du fuseau (`ZoneId`) fourni lors de leur création.
+![Anatomie des types java.time pour un même instant](../../../assets/images/java-time-anatomie.svg "Anatomie des types java.time")
 
-| Type Java | JSON (ISO-8601) | SQL (PostgreSQL & H2) | Usage typique |
-| :--- | :--- | :--- | :--- |
-| `Instant` | `2026-01-15T09:00:00Z` | **`TIMESTAMP WITH TIME ZONE`** | Horodatage technique en UTC (création, audit, import, TTL) |
-| `OffsetDateTime` | `2026-01-15T10:00:00+01:00` | **`TIMESTAMP WITH TIME ZONE`** | Horodatage exposé en heure locale avec son décalage fixe |
-| `ZonedDateTime` | Déconseillé tel quel | Non stocké *(convertir)* | Calculs calendaires futurs en mémoire (changements d'heure) |
-| `LocalDateTime` | `2026-01-15T10:00:00` | **`TIMESTAMP`** | Date + heure locale sans fuseau (`Europe/Paris` convenu) |
-| `LocalDate` | `2026-01-15` | **`DATE`** | Date pure sans heure (naissance, facture, échéance au jour près) |
+<details>
+<summary>Transcription textuelle de l'anatomie des types java.time</summary>
 
-### Quel type choisir en pratique ?
+Pour un même instant — le **15 janvier 2026 à 10 h 00 heure de Paris** (`Europe/Paris`, `UTC+01:00` en hiver, soit `09:00:00Z` en UTC) :
+- **`LocalDate`** : date seule (`2026-01-15`) · SQL `DATE`.
+- **`LocalDateTime`** : date + heure (`2026-01-15T10:00:00`), sans décalage ni fuseau · SQL `TIMESTAMP`.
+- **`Instant`** : point exact en UTC pur (`2026-01-15T09:00:00Z`) · SQL `TIMESTAMP WITH TIME ZONE` (choix par défaut en entité JPA).
+- **`OffsetDateTime`** : date + heure + décalage fixe (`2026-01-15T10:00:00+01:00`), sans règles de changement d'heure · utile en DTO JSON / logs (à éviter en entité JPA).
+- **`ZonedDateTime`** : date + heure + décalage + fuseau et règles été/hiver (`2026-01-15T10:00:00+01:00[Europe/Paris]`) · réservé aux calculs calendaires en Java (ni stocké tel quel en SQL, ni exposé en JSON).
 
-- **`Instant` — le choix par défaut en base (entités JPA) et pour horodater un événement :**
-  Toujours en UTC (`...Z`), sans ambiguïté lors des changements d'heure et **strictement identique entre un poste local et un serveur/CI** *(dont le fuseau système diffère souvent : `Europe/Paris` en local contre `UTC` dans un conteneur ou un runner CI)*. C'est le choix le plus fiable pour les entités JPA (dates de création, d'audit, d'import) : le front-end convertit ensuite à l'affichage dans le fuseau de l'utilisateur.
-- **`OffsetDateTime` — utile dans les contrats REST (DTO), à éviter dans les entités JPA :**
-  Son intérêt se situe au niveau des échanges JSON et des logs : exposer `2026-01-15T10:00:00+01:00` (lisible directement en heure française tout en restant sans ambiguïté) ou recevoir en entrée des dates ISO-8601 avec offset. En revanche, **évitez-le dans une entité JPA** : Hibernate ré-applique le fuseau de la JVM à la relecture (cf. ci-dessous), ce qui fait varier le JSON renvoyé entre votre poste (`+01:00`) et la CI/prod (`Z`) et peut casser des tests. Le bon pattern consiste à stocker un **`Instant`** dans l'entité JPA, puis à convertir explicitement dans le mapper si le DTO attend l'heure locale : `instant.atZone(clock.getZone()).toOffsetDateTime()`. *(Pour vraiment conserver en base le fuseau d'origine d'un utilisateur, ex. `America/Martinique`, il faut une colonne `VARCHAR` séparée.)*
-- **`ZonedDateTime` — uniquement pour les calculs calendaires traversant un changement d'heure :**
-  `OffsetDateTime` ne connaît que le chiffre `+01:00`, pas le fuseau `Europe/Paris` : en ajoutant 6 mois avec `.plusMonths(6)`, `2026-01-15T10:00+01:00` donne `2026-07-15T10:00+01:00` (il reste bloqué en `+01:00`). Avec `ZonedDateTime`, `2026-01-15T10:00+01:00[Europe/Paris]` donne **`2026-07-15T10:00+02:00[Europe/Paris]`** (passage automatique à l'heure d'été `+02:00`), avant d'être converti en `Instant` ou `OffsetDateTime` pour le stockage ou le JSON.
-- **`LocalDate` et `LocalDateTime` — quand on n'a pas besoin de fuseau :**
-  - Utilisez **`LocalDate`** (`DATE`) dès que l'heure n'a aucun sens métier (date de naissance, facture, fin d'échéance au jour près).
-  - Réservez **`LocalDateTime`** (`TIMESTAMP`) à une date/heure locale liée à un fuseau unique convenu (`Europe/Paris`), en sachant qu'elle reste ambiguë 1 h par an au passage à l'heure d'hiver. *(Sur un existant mono-fuseau déjà en `LocalDateTime` + `TIMESTAMP`, inutile de tout migrer : verrouiller `Europe/Paris` dans le bean `Clock` élimine déjà les dérives entre CI/conteneur et poste local.)*
+</details>
 
-### En base (`SELECT` / DBeaver) vs en Java
+Trois points d'attention complètent ce schéma :
+
+- **`OffsetDateTime` — utile dans les contrats REST (DTO), à éviter dans les entités JPA :** son intérêt se situe au niveau des échanges JSON et des logs : exposer `2026-01-15T10:00:00+01:00` (lisible directement en heure française tout en restant sans ambiguïté) ou recevoir en entrée des dates ISO-8601 avec offset. En revanche, **évitez-le dans une entité JPA** : Hibernate ré-applique le fuseau de la JVM à la relecture (cf. ci-dessous), ce qui fait varier le JSON renvoyé entre votre poste (`+01:00`) et la CI/prod (`Z`) et peut casser des tests. Le bon pattern consiste à stocker un **`Instant`** dans l'entité JPA, puis à convertir explicitement dans le mapper si le DTO attend l'heure locale : `instant.atZone(ZoneId.of("Europe/Paris")).toOffsetDateTime()` (ou via `clock.getZone()`).
+- **`OffsetDateTime` vs `ZonedDateTime` sur un calcul :** avec `.plusMonths(6)`, `2026-01-15T10:00+01:00` reste bloqué à `+01:00` (`2026-07-15T10:00+01:00`), alors que `ZonedDateTime` bascule automatiquement à l'heure d'été (**`2026-07-15T10:00+02:00[Europe/Paris]`**).
+- **Ne jamais stocker une date pure en `Instant` :** une date de naissance ou d'échéance (`LocalDate` en Java, `DATE` en SQL) ne dépend pas d'un fuseau ; stockée à `2026-01-15T00:00:00Z`, elle s'afficherait le **14 janvier** après conversion en heure locale dans un fuseau négatif *(ex. `UTC-04:00` en Martinique)*.
+
+## En base (`SELECT` / DBeaver) vs en Java
 
 Prenons un exemple concret : votre API enregistre **le 15 janvier 2026 à 10 h 00 heure de Paris** (soit `09:00:00` en UTC).
 
@@ -46,17 +44,17 @@ Prenons un exemple concret : votre API enregistre **le 15 janvier 2026 à 10 h 0
 1. **À l'écriture (`INSERT`) :** que Java envoie un `Instant` (`2026-01-15T09:00:00Z`) ou un `OffsetDateTime` (`2026-01-15T10:00:00+01:00`), PostgreSQL convertit la valeur en **UTC pur** (`2026-01-15 09:00:00`) et ne garde **aucun décalage**. Les deux écrivent exactement la même donnée en base.
 2. **Lors d'un `SELECT` dans DBeaver :** PostgreSQL convertit automatiquement l'instant UTC stocké dans le **fuseau de votre connexion SQL** (affiché par `SHOW timezone;`). Sur un poste en France (`Europe/Paris`), DBeaver affiche `2026-01-15 10:00:00+01` ; sur un client réglé en `UTC`, la même ligne s'affiche `2026-01-15 09:00:00+00`.
 3. **À la relecture en Java (JPA / Hibernate) :**
-   **Hibernate et le driver JDBC ignorent le `@Bean Clock` de l'application** et s'appuient par défaut sur le fuseau de la JVM (celui du système : `Europe/Paris` sur un poste en France, `UTC` dans un conteneur Docker/Kubernetes ou un runner CI, sauf configuration explicite `spring.jpa.properties.hibernate.jdbc.time_zone=UTC`).
+   **Hibernate et le driver JDBC ignorent le fuseau configuré dans le code applicatif** et s'appuient par défaut sur le fuseau de la JVM (celui du système : `Europe/Paris` sur un poste en France, `UTC` dans un conteneur Docker/Kubernetes ou un runner CI, sauf configuration explicite `spring.jpa.properties.hibernate.jdbc.time_zone=UTC`).
    - Sur un champ **`Instant`**, vous récupérez toujours `2026-01-15T09:00:00Z`, identique en local et sur le serveur.
    - Sur un champ **`OffsetDateTime`**, Hibernate relit l'instant UTC et lui ré-applique le décalage de la JVM : `2026-01-15T10:00:00+01:00` sur votre poste, mais `2026-01-15T09:00:00Z` en CI/prod — **le décalage d'origine est perdu** *(un `05:00-04:00` saisi en Martinique sera relu en `+01:00` à Paris ou `Z` en UTC)*.
 
 **Cas 2 — Colonne `TIMESTAMP` sans fuseau (`LocalDateTime`) :**
 1. **À l'écriture (`INSERT`) :** `LocalDateTime.of(2026, 1, 15, 10, 0)` est stocké littéralement tel quel : `2026-01-15 10:00:00`, sans aucune notion de fuseau.
 2. **Lors d'un `SELECT` dans DBeaver :** tout le monde voit `2026-01-15 10:00:00`, que le client SQL soit en `Europe/Paris`, en `UTC` ou ailleurs.
-3. **À la relecture en Java (JPA / Hibernate) :** vous récupérez toujours exactement `2026-01-15T10:00:00`, sans écart entre local et serveur *(à condition de toujours créer vos dates avec `LocalDateTime.now(clock)` et jamais `LocalDateTime.now()`, qui utiliserait le fuseau de la JVM)*. *(Pour une colonne `DATE` + `LocalDate`, le comportement est identique sans l'heure : `2026-01-15` partout.)*
+3. **À la relecture en Java (JPA / Hibernate) :** vous récupérez toujours exactement `2026-01-15T10:00:00`, sans écart entre local et serveur *(à condition de toujours créer vos dates avec un fuseau explicite via `Clock`, et jamais `LocalDateTime.now()`, qui utiliserait le fuseau de la JVM)*. *(Pour une colonne `DATE` + `LocalDate`, le comportement est identique sans l'heure : `2026-01-15` partout.)*
 
-:::tip[Correspondance SQL complète]
-Retrouvez le détail des types SQL portables PostgreSQL / H2 dans [Correspondance des types Java et SQL](/formation-api-rest/acces-donnees/rappels-jpa/#correspondance-des-types-java-et-sql-postgresql--h2).
+:::note[Cas particulier : conserver un fuseau d'origine en base]
+Si votre métier a réellement besoin de retenir le fuseau d'un utilisateur (par exemple pour un agenda multi-fuseaux ou une tâche planifiée future récurrente à « 9 h 00 locales » en `America/Martinique` vs `Europe/Paris`), stockez l'`Instant` (ou `LocalDateTime`) **et** le nom du fuseau IANA dans une colonne `VARCHAR` séparée (`"America/Martinique"`), puis reconstruisez le `ZonedDateTime` en Java.
 :::
 
 ## Durée physique (`Duration`) vs calcul calendaire (`Period`)
@@ -85,9 +83,11 @@ En Java, appeler `.now()` sans argument (`LocalDateTime.now()`, `OffsetDateTime.
 @Configuration
 public class TimeConfig {
 
+    public static final ZoneId APP_ZONE = ZoneId.of("Europe/Paris");
+
     @Bean
     public Clock clock() {
-        return Clock.system(ZoneId.of("Europe/Paris"));
+        return Clock.system(APP_ZONE);
     }
 }
 ```
@@ -109,8 +109,47 @@ LocalDateTime livraison = LocalDateTime.ofInstant(
 ); // 2026-01-15T10:00:00
 ```
 
+### Conversions courantes entre types
+
+Pour convertir une date déjà connue (dans un DTO, une méthode `static` ou un mapper), inutile d'injecter `Clock` : `TimeConfig.APP_ZONE` *(ou `clock.getZone()` si `Clock` est déjà présent)* suffit sans dupliquer `"Europe/Paris"`. Pour revenir à un instant UTC pur, `.toInstant()` ne nécessite aucun fuseau :
+
+```java
+// Instant -> OffsetDateTime (ex. entité JPA -> DTO JSON en heure française)
+OffsetDateTime odt = instant.atZone(TimeConfig.APP_ZONE).toOffsetDateTime();
+
+// OffsetDateTime ou ZonedDateTime -> Instant (ex. DTO ou calcul -> entité JPA)
+Instant depuisOdt = odt.toInstant();
+Instant depuisZdt = zdt.toInstant();
+
+// LocalDateTime -> Instant (interpréter une date locale dans le fuseau de l'appli)
+Instant depuisLdt = ldt.atZone(TimeConfig.APP_ZONE).toInstant();
+```
+
 :::note[Bean `Clock` et réutilisabilité]
 Spring Boot ne déclare pas de bean `Clock` par défaut. Si une classe utilitaire autonome (ex. client HTTP ou cache technique de token) est destinée à être copiée-collée dans d'autres projets qui n'ont pas de `TimeConfig`, évitez de lui imposer `Clock` en paramètre obligatoire (ou utilisez `ObjectProvider<Clock>` avec repli sur `Clock.systemUTC()`).
+:::
+
+## En résumé : quel type choisir ?
+
+![Arbre de décision : quel type java.time choisir](../../../assets/images/arbre-decision-java-time.svg "Quel type java.time choisir ?")
+
+<details>
+<summary>Transcription textuelle de l'arbre de décision</summary>
+
+1. **Date pure sans heure** (naissance, facture, échéance au jour près) → **`LocalDate`** (`DATE`, JSON `2026-01-15`).
+2. **Horodater un événement** (création, audit, import) → **`Instant`** (recommandé en JPA, `TIMESTAMP WITH TIME ZONE`, UTC pur).
+3. **JSON en heure locale explicite (`+01:00`)** → **`OffsetDateTime`** en DTO/logs (stocker `Instant` en JPA, convertir via `Clock`).
+4. **Calcul traversant un changement d'heure** → **`ZonedDateTime`** pour les calculs uniquement (ni en SQL ni en JSON), puis convertir en `Instant` ou `OffsetDateTime`.
+5. **Horaire local sans fuseau (RDV, mono-fuseau)** → **`LocalDateTime`** (`TIMESTAMP`, en fixant `Europe/Paris` dans `Clock`).
+
+</details>
+
+:::tip[Les 3 réflexes à retenir]
+- **Dans la majorité des nouveaux projets :** `LocalDate` (`DATE`) pour les dates sans heure, `Instant` (`TIMESTAMP WITH TIME ZONE`) pour les horodatages en base, et un bean `Clock` sur `Europe/Paris` pour tout calcul lié à l'heure locale.
+- **Contrat JSON en heure française (`+01:00`) :** gardez `Instant` dans l'entité JPA et convertissez en `OffsetDateTime` uniquement dans le mapper (`instant.atZone(clock.getZone()).toOffsetDateTime()`).
+- **Application existante en `LocalDateTime` + `TIMESTAMP` :** inutile de lancer une lourde migration SQL ; verrouiller `Europe/Paris` dans `Clock` élimine déjà les dérives entre poste local et serveur/CI.
+
+Pour le tableau complet des types SQL (PostgreSQL / H2), voir [Correspondance des types Java et SQL](/formation-api-rest/acces-donnees/rappels-jpa/#correspondance-des-types-java-et-sql-postgresql--h2).
 :::
 
 Pour la mise en place complète et la simulation du temps en tests unitaires (`Clock.fixed(...)`) et d'intégration (`MutableClock`), voir [Simuler l'horloge en test (Clock)](/formation-api-rest/tests/simuler-horloge/).
