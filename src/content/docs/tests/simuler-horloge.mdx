@@ -1,10 +1,14 @@
 ---
-title: "Gérer et tester le temps (Clock)"
+title: "Simuler l'horloge en test (Clock)"
 ---
 
 import { Tabs, TabItem, Steps } from '@astrojs/starlight/components';
 
 Comment injecter l'horloge dans `src/main` et la maîtriser dans `src/test` sans fragiliser les tests
+
+:::note[Quel type `java.time` choisir ?]
+La présentation comparée de `Instant`, `OffsetDateTime`, `ZonedDateTime`, `LocalDateTime` et `LocalDate` (formats JSON, types SQL et règles de choix) est détaillée dans [Gestion des dates et du temps (`java.time`)](/formation-api-rest/api-rest/dates-java-time/).
+:::
 
 ## Le problème : appeler `.now()` directement dans le code métier
 
@@ -20,13 +24,13 @@ Appeler `LocalDateTime.now()` ou `Instant.now()` directement dans un service cr�
 
 Deux approches permettent d'injecter le temps : s'appuyer sur le type standard **`java.time.Clock`** du JDK, ou définir sa propre interface métier (ex. `DateTimeGenerator`).
 
-| Critère | `java.time.Clock` *(recommandé)* | Interface dédiée (`DateTimeGenerator`) |
-|---|---|---|
-| **Code en `src/main`** | Aucune interface à créer : `@Bean Clock` standard | Interface + implémentation à maintenir |
-| **Types supportés** | Tous : `LocalDateTime.now(clock)`, `LocalDate.now(clock)`, `Instant.now(clock)`, `ZonedDateTime.now(clock)` | Uniquement les méthodes exposées par l'interface |
-| **Test unitaire (sans Spring)** | Natif via `Clock.fixed(...)`, zéro mock à écrire | Nécessite une lambda ou un mock manuel |
-| **Test d'intégration (Spring)** | Bean `@Primary` mutable (ex. `MutableClock`) | Bean `@Primary` mutable (ex. `DateTimeGeneratorMock`) |
-| **Lisibilité métier** | Standard Java connu de tous les développeurs | Nommage libre adapté au domaine |
+| Critère | `Clock` *(recommandé)* | Interface dédiée |
+| :--- | :--- | :--- |
+| **Code `src/main`** | Un seul `@Bean Clock` standard | Interface + implémentation à maintenir |
+| **Types `java.time`** | Tous (`Instant`, `LocalDateTime`, `LocalDate`…) | Uniquement les méthodes exposées |
+| **Test unitaire** | Natif via `Clock.fixed(...)` | Lambda ou mock manuel |
+| **Test d'intégration** | Bean `@Primary` (`MutableClock`) | Bean `@Primary` (ex. mock maison) |
+| **Lisibilité** | Standard Java connu de tous | Nommage libre adapté au domaine |
 
 :::tip[Pourquoi privilégier `java.time.Clock` ?]
 `java.time.Clock` fait partie du JDK depuis Java 8. Il évite de réinventer une interface utilitaire tout en gardant exactement la même facilité de simulation en test unitaire (`Clock.fixed(...)`) et en test d'intégration Spring / Cucumber (bean `@Primary` mutable sans redémarrer le contexte Spring).
@@ -91,7 +95,7 @@ Deux approches permettent d'injecter le temps : s'appuyer sur le type standard *
 
 4. **Utiliser une horloge mutable `@Primary` en test d'intégration (`src/test`)**
 
-   Pour les tests d'intégration (JUnit ou Cucumber) avec contexte Spring partagé, on déclare une sous-classe mutable de `Clock` annotée `@Primary`. En cas d'oubli de chargement de date dans un scénario, `reset()` revient sur l'horloge système au lieu de provoquer une `NullPointerException` :
+   Pour les tests d'intégration (JUnit ou Cucumber) avec contexte Spring partagé, on déclare une sous-classe mutable de `Clock` annotée `@Primary` (implémentant les 3 méthodes abstraites `getZone()`, `withZone()` et `instant()` appelées en interne par `java.time`). En cas d'oubli de chargement de date dans un scénario, `reset()` revient sur l'horloge système au lieu de provoquer une `NullPointerException` :
 
    ```java title="src/test/java/.../cucumber/mock/MutableClock.java"
    @Component
@@ -253,4 +257,4 @@ Si l'application encapsule déjà la récupération de la date derrière une int
 - **Éviter `@MockitoBean` sur l'horloge :** utiliser un `@MockitoBean` sur `Clock` ou `DateTimeGenerator` dans une seule classe de test force Spring à recréer un nouveau contexte applicatif *(cf. [Stratégie de tests](/formation-api-rest/tests/strategie-tests/))*. Un bean `@Component @Primary` dans `src/test` garde un contexte unique partagé pour toute la suite.
 - **Toujours réinitialiser entre deux scénarios :** sans `After(mutableClock::reset)` (ou `After(dateTimeGeneratorMock::clear)`), la date fixée par un scénario fuit sur tous les scénarios suivants.
 - **Attention au comportement si aucune date n'est chargée :** si `DateTimeGeneratorMock.now()` renvoie `localDateTime` brut après un `clear()`, tout scénario qui ne passe pas par `Given La date est ...` recevra `null` et risque une `NullPointerException`. Prévoir un repli sur l'horloge système (comme dans `MutableClock.reset()` ou la ternaire ci-dessus) évite ce piège.
-- **`LocalDateTime` vs `Instant` :** `LocalDateTime` n'embarque pas de fuseau horaire *(deux créneaux ambigus par an lors du passage à l'heure d'hiver en `Europe/Paris`)*. Pour de l'horodatage technique ou du stockage en base, privilégier `Instant.now(clock)` (ou `OffsetDateTime`) ; réserver `LocalDateTime` / `LocalDate` aux dates métier liées explicitement au fuseau `Europe/Paris`.
+- **Spring Boot ne déclare pas de bean `Clock` par défaut :** si une classe utilitaire autonome (ex. client HTTP ou cache technique de token) est destinée à être copiée-collée dans d'autres projets qui n'ont pas de `TimeConfig`, évitez de lui imposer `Clock` en paramètre obligatoire (ou utilisez `ObjectProvider<Clock>` avec repli sur `Clock.systemUTC()`).

@@ -174,6 +174,7 @@ export default defineConfig({
 						{ slug: 'api-rest/annotations' },
 						{ slug: 'api-rest/gestion-erreurs' },
 						{ slug: 'api-rest/contrats-api' },
+						{ slug: 'api-rest/dates-java-time' },
 						{ slug: 'api-rest/swagger' },
 						{ slug: 'api-rest/consommation-api-rest' },
 					],
@@ -220,7 +221,7 @@ export default defineConfig({
 							slug: 'tests/tests-contrats',
 							badge: { text: 'À tester', variant: 'caution' },
 						},
-						{ slug: 'tests/horloge-temps' },
+						{ slug: 'tests/simuler-horloge' },
 						{
 							slug: 'tests/bdd-tests',
 							badge: { text: 'À compléter', variant: 'caution' },

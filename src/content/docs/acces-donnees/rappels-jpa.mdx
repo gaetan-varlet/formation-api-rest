@@ -99,7 +99,7 @@ Les types SQL recommandés ci-dessous suivent le **standard SQL** : ils fonction
 | `Boolean` | **`BOOLEAN`** | — | Indicateur vrai/faux |
 | `java.util.UUID` | **`UUID`** | `@UuidGenerator(style = VERSION_7)` | Identifiant UUIDv7 |
 | `LocalDate` | **`DATE`** | — | Date calendaire sans heure |
-| `Instant` / `OffsetDateTime` | **`TIMESTAMP WITH TIME ZONE`** | — | Horodatage exact (création, audit) |
+| `Instant` *(préféré à `OffsetDateTime` en JPA)* | **`TIMESTAMP WITH TIME ZONE`** | — | Horodatage exact (création, audit) |
 | `LocalDateTime` | **`TIMESTAMP`** | — | Date + heure locale sans fuseau |
 | `Enum` | **`VARCHAR`** *(ou `VARCHAR(n)`)* | `@Enumerated(EnumType.STRING)` | Statut métier à valeurs fixes |
 
@@ -123,7 +123,7 @@ Les types SQL recommandés ci-dessous suivent le **standard SQL** : ils fonction
 - **À éviter :** `FLOAT` / `REAL` (précision 32 bits faible et comportement variable selon le SGBD) et le type propriétaire `MONEY` de PostgreSQL (dépendant de la locale, non portable).
 
 :::tip[Dates, fuseaux horaires et énumérations]
-- **Horodatage avec fuseau :** écrivez **`TIMESTAMP WITH TIME ZONE`** (forme standard SQL reconnue par PostgreSQL **et** H2) plutôt que le raccourci PostgreSQL `TIMESTAMPTZ`.
+- **Horodatage avec fuseau :** écrivez **`TIMESTAMP WITH TIME ZONE`** (forme standard SQL reconnue par PostgreSQL **et** H2) plutôt que le raccourci PostgreSQL `TIMESTAMPTZ`. Pour choisir entre `Instant`, `OffsetDateTime`, `LocalDateTime` et `LocalDate`, voir [Gestion des dates et du temps (`java.time`)](/formation-api-rest/api-rest/dates-java-time/).
 - **Énumérations Java (`enum`) :** annotez toujours le champ avec **`@Enumerated(EnumType.STRING)`** sur une colonne `VARCHAR` *(ou `VARCHAR(n)`)* (jamais `EnumType.ORDINAL`, qui stocke la position numérique `0, 1, 2…` et casse dès qu'on réordonne l'enum).
 :::
 

@@ -176,5 +176,5 @@ Le vrai critère de choix porte sur les **dépendances**, les **proxies Spring**
 - Passez en **bean Spring (`@Component` / `@Service`)** dès que la classe a besoin d'une dépendance, d'une configuration, ou que vous souhaitez pouvoir changer son implémentation (en production ou dans vos tests).
 
 :::tip[Piège classique : la date courante est aussi une dépendance]
-On pense naturellement aux bases de données ou aux API externes comme des dépendances, mais **`LocalDateTime.now()`** (ou `LocalDate.now()`) en est une aussi : elle dépend de l'horloge système. Si une règle métier repose sur la date ou l'heure courante et doit être testée à date figée, évitez le `static` : faites-en un bean Spring qui injecte un `Clock` (voir [Horloge et gestion du temps](/formation-api-rest/tests/horloge-temps/) plus loin dans la formation).
+On pense naturellement aux bases de données ou aux API externes comme des dépendances, mais **`LocalDateTime.now()`** (ou `LocalDate.now()`) en est une aussi : elle dépend de l'horloge système. Si une règle métier repose sur la date ou l'heure courante et doit être testée à date figée, évitez le `static` : faites-en un bean Spring qui injecte un `Clock` (voir [Horloge et gestion du temps](/formation-api-rest/tests/simuler-horloge/) plus loin dans la formation).
 :::
