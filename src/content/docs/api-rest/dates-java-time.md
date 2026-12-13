@@ -70,7 +70,7 @@ Le type choisi dans le contrat JSON a un impact direct sur un front-end (React, 
 `java.time` distingue deux façons d'ajouter ou de mesurer du temps :
 
 - **Durée physique (`Duration`, `plusHours`, `plusSeconds`) :** temps exact au chronomètre, indépendant des changements d'heure *(ex. expiration d'un token `Duration.ofSeconds(240)`, alerte sur les 24 dernières heures)*.
-- **Écart calendaire (`Period`, `plusDays`, `plusMonths`) :** temps humain lié à l'horloge murale *(ex. « demain à 10 h 00 » ou « dans 6 mois à 10 h 00 »)*.
+- **Écart calendaire (`Period`, `plusDays`, `plusMonths`) :** temps humain lié à l'heure affichée sur le calendrier *(ex. « demain à 10 h 00 » ou « dans 6 mois à 10 h 00 »)*.
 
 La veille du passage à l'heure d'été à Paris (samedi 28 mars 2026 à 10 h 00, `UTC+01:00`), la différence est immédiate sur un `ZonedDateTime` :
 
@@ -82,6 +82,21 @@ samedi.plusHours(24); // 2026-03-29T11:00+02:00[Europe/Paris] -> 11h00 locale (2
 ```
 
 Seul `ZonedDateTime` fait cette différence lors d'un changement d'heure : sur `LocalDateTime` et `OffsetDateTime`, `.plusDays(1)` et `.plusHours(24)` donnent toujours la même heure *(mais `Period.ofMonths(1)` reste utile pour les mois de 28 à 31 jours)*. Sur `Instant`, seuls les ajouts de durée fixe (`Duration`, secondes, heures, jours de 24 h) sont supportés : `Period.ofMonths(1)` lève une `UnsupportedTemporalTypeException`.
+
+### Mesurer le temps d'exécution d'un traitement
+
+Pour chronométrer la durée d'un appel ou d'une méthode (ex. pour un log), évitez `System.currentTimeMillis()` ainsi que `Instant.now()` / `Clock`, et utilisez **`System.nanoTime()`** :
+
+- **Horloge murale** *(l'heure officielle affichée par le système, comme une horloge accrochée au mur)* : c'est ce que lisent `System.currentTimeMillis()` et `Instant.now()`. Comme un serveur remet régulièrement son horloge à l'heure automatiquement (via **NTP**, *Network Time Protocol*), l'heure peut faire un léger saut en avant ou en arrière en plein traitement — ce qui peut fausser la durée calculée, voire produire un résultat **négatif**.
+- **Horloge monotone** *(un compteur interne qui ne peut qu'avancer et ne recule jamais, comme un chronomètre de sport)* : c'est ce qu'utilise `System.nanoTime()`. Sa valeur brute n'a aucun lien avec une date ou une heure ; elle sert uniquement à calculer la différence entre un début et une fin :
+
+```java
+long debut = System.nanoTime();
+// ... traitement à chronométrer ...
+long dureeMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - debut);
+```
+
+*(Pour chronométrer plusieurs étapes nommées dans une même méthode, Spring fournit aussi `org.springframework.util.StopWatch`, qui s'appuie sur `System.nanoTime()` en interne.)*
 
 ## Centraliser l'horloge et le fuseau avec `java.time.Clock`
 
