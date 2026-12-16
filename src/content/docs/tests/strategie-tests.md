@@ -48,10 +48,16 @@ Le compilateur refuse un changement de type de retour dans un DTO, et SonarQube 
 
 ### Test unitaire
 
-Vérifie le comportement d'une unité de logique métier (une méthode ou une classe) **en mémoire, sans framework ni entrées/sorties** (pas de base de données, pas de réseau, pas de système de fichiers).
+Vérifie une unité de **comportement métier** (une méthode, une classe ou un petit ensemble de classes qui collaborent) **en mémoire, sans framework ni entrées/sorties** (pas de base de données, pas de réseau, pas de système de fichiers).
 
-- **Test unitaire isolé :** toutes les dépendances internes de la classe testée sont remplacées par des doublures (*mocks* ou *stubs*).
-- **Test unitaire élargi :** la classe testée collabore avec de vrais objets métier en mémoire (objets-valeurs, validateurs purs), toujours sans I/O ni contexte Spring.
+Dans la communauté, la définition exacte de l'« unité » et du degré d'isolation fait débat entre deux grandes écoles :
+
+- **Test unitaire isolé (*solitary* / école de Londres) :** l'« unité » est une classe ; on **isole le code** en remplaçant toutes ses dépendances internes par des doublures (*mocks* ou *stubs*). C'est une approche boîte blanche, plus couplée au découpage interne des classes.
+- **Test unitaire élargi ou sociable (*sociable* / école classique ou de Detroit) :** l'« unité » est un comportement métier ; on **isole les tests entre eux** (aucun état partagé, exécution dans n'importe quel ordre), tout en laissant la classe collaborer avec de vrais objets métier en mémoire (objets-valeurs, validateurs, règles pures) et en réservant les doublures aux frontières.
+
+:::note[Ce qui rassemble les deux approches]
+Au-delà du débat sur la taille de l'unité et l'usage des mocks, tous les tests unitaires partagent un point commun essentiel : ils s'exécutent **entièrement en mémoire, en quelques millisecondes**, sans démarrer le contexte Spring ni base de données. C'est cette **vitesse d'exécution** qui fait la vraie différence pratique face aux tests d'intégration (présentés juste après), plus lourds au démarrage mais capables de valider beaucoup plus de couches réelles.
+:::
 
 :::tip[Exemple]
 Tester une règle de calcul sur des cas limites via un test paramétré (exécution en quelques millisecondes).
@@ -90,12 +96,12 @@ Piloter un navigateur via Playwright pour s'authentifier sur un serveur OIDC, sa
 
 ### La Pyramide des tests (Mike Cohn, 2009) et ses limites
 
-Conçue à une époque où le démarrage d'un serveur d'applications était long, elle préconise une isolation maximale : **~80 % de tests unitaires isolés, 15 % de tests d'intégration, 5 % de tests E2E**.
+Conçue à une époque où le démarrage d'un serveur d'applications était long, elle place le gros de l'effort sur les tests unitaires : **~80 % de tests unitaires, 15 % de tests d'intégration, 5 % de tests E2E**.
 
 **Limites sur une API Spring Boot orientée données / orchestration :**
 
-- **Couplage fort à l'implémentation (coût de maintenance) :** les tests reproduisent le câblage interne des classes ; dès qu'on renomme, fusionne ou découpe un service lors d'un refactoring, il faut réécrire les configurations de mocks.
-- **Faux sentiment de sécurité :** une couverture élevée avec des mocks ne détecte ni les requêtes JPQL/SQL invalides, ni les erreurs de mapping JPA, ni les oublis de `@Transactional`, ni les régressions de sérialisation JSON ou de sécurité (`@RolesAllowed`).
+- **Couplage fort à l'implémentation (coût de maintenance) :** lorsque la pyramide est appliquée sous forme de tests unitaires isolés avec mocks, les tests reproduisent le câblage interne des classes ; dès qu'on renomme, fusionne ou découpe un service lors d'un refactoring, il faut réécrire les configurations de mocks.
+- **Faux sentiment de sécurité :** une couverture élevée en tests unitaires — isolés comme élargis — ne détecte ni les requêtes JPQL/SQL invalides, ni les erreurs de mapping JPA, ni les oublis de `@Transactional`, ni les régressions de sérialisation JSON ou de sécurité (`@RolesAllowed`).
 
 #### Exemple : l'analogie des deux tiroirs
 
@@ -120,7 +126,7 @@ Grâce au démarrage rapide des conteneurs modernes et à la mise en cache du co
 ![Comparaison entre la pyramide des tests historique, le Testing Honeycomb et le Testing Trophy](../../../assets/images/pyramide-vs-honeycomb.svg "Pyramide des tests vs Testing Honeycomb et Testing Trophy")
 
 - **Volume principal :**
-  - *Pyramide :* tests unitaires isolés (~80 %).
+  - *Pyramide :* tests unitaires (~80 %).
   - *Honeycomb / Trophy :* tests d'intégration complets par HTTP.
 - **Socle préalable :**
   - *Pyramide :* aucun niveau dédié avant l'exécution.
