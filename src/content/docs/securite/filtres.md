@@ -2,13 +2,15 @@
 title: "Filtres, CORS et intercepteurs"
 ---
 
-## La notion de filtre Servlet
+Certaines responsabilités d'une API sont **transversales** à toutes les routes : journaliser les appels, compresser les réponses, gérer les appels multi-origines (CORS) ou contrôler la sécurité. Pour **mutualiser** ces traitements au lieu de les dupliquer dans chaque contrôleur, un serveur HTTP fait passer chaque appel par une **chaîne de filtres** : chacun peut agir **avant** le contrôleur (contrôler un accès, logger l'entrée) puis **après** (ajouter un en-tête, compresser la réponse, mesurer la durée).
 
-Un **filtre** (`jakarta.servlet.Filter`) est un composant Java placé en amont du contrôleur qui intercepte les requêtes et les réponses HTTP. Il permet d'exécuter un traitement systématique (logs, en-têtes de sécurité, CORS, contrôle d'accès…) avant et après le traitement métier.
+## Chaîne de filtres HTTP (Filtres Servlet)
+
+En Java / Spring Boot, cette chaîne repose sur un **filtre Servlet** (`jakarta.servlet.Filter`), placé en amont du contrôleur pour intercepter les requêtes et réponses HTTP :
 
 ![La chaîne des filtres](../../../assets/images/filter-chain.svg "La chaîne des filtres")
 
-### Exemple de filtre global (`@Component`)
+### Appliquer un filtre à toutes les routes (`@Component`)
 
 En annotant la classe avec `@Component`, le filtre s'applique automatiquement à **toutes** les URLs de l'application :
 
@@ -42,7 +44,7 @@ public class SimpleFilter implements Filter {
 }
 ```
 
-### Restreindre un filtre à certaines URLs (`FilterRegistrationBean`)
+### Restreindre un filtre à certaines routes (`FilterRegistrationBean`)
 
 Pour n'appliquer un filtre qu'à un motif d'URL précis (par exemple `/vins/*`), **retirez `@Component`** de la classe du filtre et déclarez un `FilterRegistrationBean` dans une classe `@Configuration` :
 
@@ -160,9 +162,11 @@ public class CorsConfig {
 }
 ```
 
-## Les intercepteurs Spring (`HandlerInterceptor`)
+## Intercepter au niveau du contrôleur (`HandlerInterceptor`)
 
-Alors qu'un **filtre Servlet** intervient au niveau Tomcat (avant même Spring Security et le routage Spring MVC), un **intercepteur Spring** se situe à l'intérieur du `DispatcherServlet`, juste autour de l'appel aux méthodes `@RestController` (ce qui donne accès au `HandlerMethod` ciblé, à ses annotations, etc.).
+Deux niveaux d'interception répondent à des besoins distincts : un **filtre bas niveau** agit sur la requête HTTP brute avant le routage (idéal pour sécurité, CORS, compression, logs globaux), alors qu'un **intercepteur applicatif** s'exécute après le routage, juste autour du contrôleur ciblé (utile quand on a besoin de connaître la méthode métier appelée ou ses annotations).
+
+Avec Spring MVC, un **filtre Servlet** intervient au niveau Tomcat (avant Spring Security et le routage), tandis qu'un **intercepteur Spring** se situe à l'intérieur du `DispatcherServlet`, juste autour des méthodes `@RestController` (ce qui donne accès au `HandlerMethod` ciblé, à ses annotations, etc.).
 
 1. Implémentez l'interface **`HandlerInterceptor`** (`@Component`) en redéfinissant tout ou partie des 3 méthodes :
    - **`preHandle(...)`** : exécutée **avant** le contrôleur ; retourne `true` pour poursuivre l'appel, ou `false` pour l'interrompre.

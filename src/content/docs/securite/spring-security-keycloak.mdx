@@ -4,6 +4,8 @@ title: "Sécuriser son API avec Spring Security et Keycloak"
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
+Sécuriser une API REST consiste à répondre à deux questions distinctes : **qui appelle** (*authentification*, prouver une identité) et **que peut-il faire** (*autorisation*, contrôler les droits sur une route ou une donnée). Pour rester sans état (*stateless*) et facile à faire évoluer, une API délègue la gestion des utilisateurs à un fournisseur d'identité standard (OAuth2 / OpenID Connect) et vérifie un jeton signé sur chaque requête.
+
 ## L'authentification HTTP
 
 Le protocole HTTP fournit le mécanisme standard de contrôle d'accès via l'en-tête **`Authorization`** :
@@ -13,9 +15,9 @@ Le protocole HTTP fournit le mécanisme standard de contrôle d'accès via l'en-
 
 ![Authentification HTTP](../../../assets/images/authentification.svg "Authentification HTTP")
 
-### Premier essai avec `spring-boot-starter-security`
+### Verrouillage par défaut au démarrage (Spring Security)
 
-En ajoutant simplement la dépendance Spring Security dans `pom.xml`, tous les endpoints sont immédiatement protégés par une authentification Basic par défaut (utilisateur `user` avec un mot de passe généré dans la console au démarrage) :
+Par sécurité (*fail-closed*), un framework de sécurité ferme tous les endpoints par défaut tant qu'aucune règle explicite n'est déclarée. En ajoutant simplement la dépendance Spring Security dans `pom.xml`, tous les endpoints sont immédiatement protégés par une authentification Basic par défaut (utilisateur `user` avec un mot de passe généré dans la console au démarrage) :
 
 ```xml title="pom.xml"
 <dependency>
@@ -24,9 +26,15 @@ En ajoutant simplement la dépendance Spring Security dans `pom.xml`, tous les e
 </dependency>
 ```
 
-## Configuration principale : Keycloak (OAuth2 Resource Server)
+## Déléguer l'authentification avec OAuth2 / OIDC (Keycloak)
 
-**Keycloak** est une solution open source permettant d'externaliser l'authentification via **OpenID Connect** (OIDC). Le client obtient un jeton JWT auprès de Keycloak, puis l'envoie dans l'en-tête HTTP `Authorization` :
+Dans une architecture **OAuth2 / OpenID Connect (OIDC)**, l'API REST adopte trois principes clés :
+
+- **Rôle *Resource Server* :** l'API ne gère ni mots de passe ni sessions serveur ; le client obtient un jeton **JWT** auprès du fournisseur d'identité et l'envoie dans l'en-tête HTTP `Authorization: Bearer <token>`.
+- **Validation locale (JWKS) :** l'API vérifie cryptographiquement la signature de chaque jeton grâce aux clés publiques publiées par le fournisseur d'identité, sans l'interroger à chaque requête.
+- **Sans session (*stateless*) et CSRF :** en l'absence de session serveur et de cookie d'authentification, la protection CSRF — conçue contre l'envoi automatique de cookies par le navigateur — n'a pas d'objet.
+
+Dans ce support, **Keycloak** est le fournisseur d'identité open source OIDC / OAuth2 retenu (interchangeable avec tout serveur conforme au standard) :
 
 ```http
 Authorization: Bearer <token>
@@ -129,15 +137,17 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
 - Pour activer le bouton **Authorize** dans Swagger UI avec Keycloak, complétez `OpenApiConfiguration` comme indiqué dans [Documenter son API avec Swagger](/formation-api-rest/api-rest/swagger/#intégrer-lauthentification-oauth2--oidc-keycloak).
 :::
 
-### Choisir la règle par défaut sur `anyRequest()`
+### Politique par défaut : défense en profondeur (`anyRequest()`)
 
-Selon le périmètre d'accès de votre API, trois stratégies s'offrent à vous pour la règle finale de `authorizedUrls` :
+Toute route non déclarée explicitement doit tomber dans une règle par défaut **restrictive (*fail-closed*)**, afin qu'un nouvel endpoint oublié ne soit jamais exposé par accident. Selon le périmètre d'accès de votre API, trois stratégies s'offrent à vous pour la règle finale de `authorizedUrls` :
 
 - **`authorize.anyRequest().denyAll()`** : approche liste blanche stricte, adaptée aux petites API où chaque route est déclarée explicitement dans `SecurityConfiguration` (avec ou sans `@RolesAllowed` en complément).
 - **`authorize.anyRequest().authenticated()`** : adaptée à une API ouverte à tout utilisateur authentifié (par exemple tous les agents connectés), en gérant les droits fins sur chaque endpoint via `@RolesAllowed(...)`.
 - **`authorize.anyRequest().hasAnyRole("USER_APP", "ADMIN_APP")`** : adaptée à une API réservée à une population habilitée (seuls les utilisateurs possédant l'un des rôles de l'application entrent), tout en affinant les droits sur chaque endpoint via `@RolesAllowed("ADMIN_APP")`. Cette approche apporte une **défense en profondeur** appréciable : même en cas d'oubli d'une annotation sur un nouvel endpoint, aucun utilisateur extérieur aux rôles de l'application ne peut y accéder.
 
 ## Exploiter les rôles et l'identité dans un contrôleur
+
+Les contrôles fins au cœur du code (bloquer une action par rôle, adapter la vue renvoyée, cloisonner les données par utilisateur) doivent toujours s'appuyer sur **l'identité issue du jeton vérifié**, jamais sur un identifiant transmis librement dans l'URL ou le JSON.
 
 ### Protéger un endpoint par annotation
 
