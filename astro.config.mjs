@@ -183,6 +183,10 @@ export default defineConfig({
 					label: 'Accès aux données SQL & Performance',
 					items: [
 						{ slug: 'acces-donnees/rappels-jpa' },
+						{
+							slug: 'acces-donnees/migrations-flyway',
+							badge: { text: 'À compléter', variant: 'caution' },
+						},
 						{ slug: 'acces-donnees/datasource-proxy' },
 						{ slug: 'acces-donnees/spring-data-jpa' },
 						{ slug: 'acces-donnees/jdbc-et-batching' },
