@@ -11,7 +11,9 @@ title: "Surveiller votre application avec Spring Boot Actuator"
 En cas de doute sur votre version, appuyez-vous sur la [documentation officielle Spring Boot Actuator](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html).
 :::
 
-**Spring Boot Actuator** est un module de Spring Boot qui permet de superviser l'application en production et d'exposer des métriques et indicateurs personnalisables.
+Une fois déployée en production, une API doit exposer des points de supervision standardisés : **sondes de santé** pour les orchestrateurs et répartiteurs de charge, **métadonnées de version** pour vérifier ce qui tourne, **métriques** et pilotage des logs — tout en restreignant strictement l'exposition réseau des endpoints sensibles.
+
+Dans l'écosystème Spring Boot, **Spring Boot Actuator** fournit ces mécanismes prêts à l'emploi :
 
 ```xml title="pom.xml"
 <dependency>
@@ -27,7 +29,9 @@ Une fois démarrée, la liste des endpoints exposés est accessible sur `http://
 springdoc.show-actuator=true
 ```
 
-## Le service `/health`
+## Sonde de santé (`/health`)
+
+Un orchestrateur ou répartiteur de charge interroge régulièrement une sonde HTTP pour détecter une instance en panne (`503`) ou prête à recevoir du trafic (`200`).
 
 - L'URL `/health` indique l'état de santé de l'application (`UP` avec un code HTTP **`200 OK`**, ou `DOWN` avec un code **`503 Service Unavailable`**).
 - Actuator agrège le résultat de tous les beans implémentant **`HealthIndicator`**. Pour ajouter votre propre vérification (par exemple vérifier que la base de données contient bien des données), implémentez la méthode `health()` :
@@ -50,7 +54,9 @@ management.endpoints.web.path-mapping.health=healthcheck
 management.endpoint.health.show-details=always
 ```
 
-## Le service `/info`
+## Traçabilité de la version déployée (`/info`)
+
+Exposer la version du livrable et l'identifiant du dernier commit permet de vérifier immédiatement ce qui est réellement déployé sur un environnement.
 
 ### Enrichissement via `application.properties`
 
@@ -102,9 +108,11 @@ Ajoutez le plugin Git commit dans le `pom.xml` pour exposer les informations du 
 management.info.git.mode=full
 ```
 
-## Activer et exposer les autres endpoints
+## Moindre exposition et sécurité des endpoints d'exploitation
 
-Par défaut, seuls les endpoints autorisés sont exposés sur le web ; les autres doivent être explicitement ouverts dans `application.properties` :
+Les endpoints d'exploitation peuvent révéler la configuration ou arrêter l'application. En production, appliquez le principe du **moindre privilège** : n'exposez que le strict nécessaire (souvent `health`, `info` et les métriques), protégez leur accès réseau et n'ouvrez jamais `include=*` publiquement.
+
+Par défaut avec Spring Boot Actuator, seuls les endpoints autorisés sont exposés sur le web ; les autres doivent être explicitement ouverts dans `application.properties` :
 
 ```properties title="application.properties"
 # Expose tous les endpoints
@@ -130,7 +138,7 @@ management.endpoint.shutdown.enabled=true
 - `/httptrace` *(remplacé par `/httpexchanges` depuis Spring Boot 3)* : historique des 100 dernières requêtes-réponses HTTP.
 - `/shutdown` : permet d'arrêter proprement l'application (requête `POST`, à activer explicitement avec `management.endpoint.shutdown.enabled=true`).
 
-## Personnaliser les traces HTTP (`HttpTraceRepository`)
+## Tracer les échanges HTTP (`HttpTraceRepository`)
 
 Sous Spring Boot 2, il est possible d'implémenter `HttpTraceRepository` pour intercepter et personnaliser le suivi des requêtes HTTP :
 

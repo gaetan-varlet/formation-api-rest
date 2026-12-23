@@ -8,6 +8,10 @@ import { Steps } from '@astrojs/starlight/components';
 Ce mode de déploiement sur machine virtuelle (VM) via Puppet/Cactus n'est plus utilisé pour les nouveaux projets, désormais conteneurisés et déployés sur [Kubernetes](/formation-api-rest/deploiement/kubernetes/). Cette page est conservée uniquement pour la maintenance d'applications existantes.
 :::
 
+## Principe général
+
+Dans cette architecture, l'application est livrée sous forme d'un **exécutable autonome** (un JAR embarquant directement son serveur HTTP) exploité comme service système sur une machine virtuelle. La configuration propre à chaque environnement (port, accès base de données, options JVM) est injectée au démarrage via les variables d'environnement et les paramètres de lancement du service.
+
 ## Workflow de build et déploiement
 
 <Steps>

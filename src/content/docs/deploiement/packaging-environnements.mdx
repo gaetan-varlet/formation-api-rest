@@ -4,6 +4,14 @@ title: "Packaging et configuration par environnement"
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
+## Configuration par environnement (livrable unique)
+
+La bonne pratique consiste à produire un **livrable unique, autonome et immuable** (*build once, deploy everywhere*) : un seul `.jar` ou une seule image conteneur identique sur tous les environnements (`dev`, `recette`, `prod`). La configuration propre à chaque environnement est injectée au démarrage via des **variables d'environnement** ou un fichier externe — ce que l'on valide en recette est ainsi strictement identique au livrable déployé en production.
+
+:::tip[Vérifier les propriétés résolues au démarrage]
+Pour contrôler en recette ou en production quelles valeurs ont effectivement été chargées par cet environnement tout en masquant les secrets dans les logs, consultez la fiche dédiée [Logger les propriétés au démarrage](/formation-api-rest/spring-boot/properties-logger/).
+:::
+
 ## Packager et exécuter le JAR
 
 Générez le livrable dans le dossier `target/` (ajoutez `-DskipTests` pour ignorer les tests) :
@@ -81,17 +89,11 @@ Si un autre projet doit importer les classes de ce projet comme dépendance, ajo
 </TabItem>
 </Tabs>
 
-## Configuration par environnement (livrable unique)
-
-La bonne pratique consiste à produire **un unique livrable** (un seul `.jar` ou une seule image conteneur) identique sur tous les environnements (`dev`, `recette`, `prod`), puis à surcharger les propriétés au démarrage via des **variables d'environnement** ou un fichier `application.properties` externe.
-
-:::tip[Vérifier les propriétés résolues au démarrage]
-Pour contrôler en recette ou en production quelles valeurs ont effectivement été chargées par cet environnement tout en masquant les secrets dans les logs, consultez la fiche dédiée [Logger les propriétés au démarrage](/formation-api-rest/spring-boot/properties-logger/).
-:::
-
 ## Activer la compression des réponses HTTP
 
-Disponible uniquement lorsque l'application tourne avec un serveur embarqué (Tomcat, Jetty, Undertow) :
+Compresser à la volée (`gzip`) les réponses JSON ou texte volumineuses réduit la bande passante et accélère le transfert réseau lorsque le client l'accepte (`Accept-Encoding`).
+
+Avec Spring Boot, cette option est disponible uniquement lorsque l'application tourne avec un serveur embarqué (Tomcat, Jetty, Undertow) :
 
 ```properties title="src/main/resources/application.properties"
 server.compression.enabled=true
@@ -106,7 +108,7 @@ Par défaut, la compression s'applique dès **2 Ko** (`server.compression.min-re
 :::caution[À utiliser avec parcimonie]
 Avec l'approche « livrable unique + variables d'environnement », **vous n'avez généralement pas besoin de profils** pour gérer vos environnements (`dev`, `recette`, `prod`). Évitez en particulier de stocker des fichiers `application-prod.properties` versionnés dans Git.
 
-De même, pour activer ou désactiver une classe selon le contexte, préférez `@ConditionalOnProperty` ou `@ConditionalOnExpression` (vus dans [Configuration de Spring Boot](/formation-api-rest/spring-boot/configuration-spring-boot/)) plutôt que `@Profile(...)`.
+De même, pour activer ou désactiver une classe selon le contexte, préférez `@ConditionalOnProperty` ou `@ConditionalOnExpression` (vus dans [Configuration externalisée (Spring Boot)](/formation-api-rest/spring-boot/configuration-spring-boot/)) plutôt que `@Profile(...)`.
 
 Les profils restent toutefois pratiques ponctuellement, par exemple pour activer une configuration dédiée au développement local (`application-local.properties`) :
 :::

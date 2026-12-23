@@ -2,15 +2,17 @@
 title: "Tâches planifiées (Scheduling)"
 ---
 
-Spring permet d'exécuter automatiquement des méthodes en tâche de fond selon un intervalle régulier ou un calendrier (**`@Scheduled`**).
+Certains traitements doivent s'exécuter périodiquement en arrière-plan, sans requête HTTP déclenchante (nettoyage, synchronisation, relances). Trois invariants guident leur conception : choisir la bonne sémantique de cadence, externaliser la fréquence hors du code compilé et anticiper le fonctionnement en multi-instances afin d'éviter les exécutions en double.
+
+Avec Spring, ce mécanisme repose sur l'annotation **`@Scheduled`**.
 
 ## Modes de planification
 
 Trois attributs principaux permettent de définir la fréquence d'exécution :
 
-- **`fixedRate`** : exécute la méthode à intervalle fixe (en millisecondes) mesuré depuis le **début** de l'exécution précédente (`@Scheduled(fixedRate = 5000)` → toutes les 5 secondes).
-- **`fixedDelay`** : attend un délai fixe (en millisecondes) après la **fin** de l'exécution précédente avant de relancer la tâche (évite que deux exécutions ne se chevauchent si la tâche est lente).
-- **`cron`** : planifie selon une expression Cron à **6 champs** en Spring (`seconde minute heure jour mois jour-de-semaine`), par exemple `@Scheduled(cron = "0 0 2 * * ?")` pour tous les jours à 2 h 00.
+- **Intervalle fixe depuis le début (`fixedRate`) :** exécute la méthode à intervalle fixe (en millisecondes) mesuré depuis le **début** de l'exécution précédente (`@Scheduled(fixedRate = 5000)` → toutes les 5 secondes).
+- **Délai fixe après la fin (`fixedDelay`) :** attend un délai fixe (en millisecondes) après la **fin** de l'exécution précédente avant de relancer la tâche (évite que deux exécutions ne se chevauchent si la tâche est lente).
+- **Calendrier Cron (`cron`) :** planifie selon une expression Cron à **6 champs** en Spring (`seconde minute heure jour mois jour-de-semaine`), par exemple `@Scheduled(cron = "0 0 2 * * ?")` pour tous les jours à 2 h 00.
 
 ## Mise en place
 
@@ -45,7 +47,7 @@ public class BasicScheduledTask {
 Une méthode annotée `@Scheduled` ne doit prendre **aucun argument** et retourne généralement **`void`** (toute valeur de retour est ignorée).
 :::
 
-## Externaliser la planification dans `application.properties`
+## Externaliser la cadence hors du code
 
 Plutôt que d'écrire les délais ou expressions Cron en dur dans le code Java, utilisez des propriétés pour pouvoir ajuster la fréquence selon l'environnement sans recompiler :
 
