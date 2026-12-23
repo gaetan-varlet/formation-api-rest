@@ -4,9 +4,9 @@ title: "Logger les propriétés au démarrage"
 
 import { Steps } from '@astrojs/starlight/components';
 
-Lorsqu'une application est déployée sur plusieurs environnements (local, recette, production) avec des surcharges via variables d'environnement ou options `-D`, il est souvent utile de vérifier immédiatement quelles valeurs ont **effectivement** été résolues par Spring Boot — sans pour autant exposer les secrets dans les logs.
+Lorsqu'une application combine plusieurs sources de configuration (fichiers embarqués, surcharges par environnement, variables d'environnement, arguments de lancement), une erreur de déploiement provient souvent d'une valeur résolue différente de celle attendue. Tracer la configuration effective **très tôt au démarrage** — avant l'ouverture des connexions externes susceptibles d'échouer — tout en masquant systématiquement les secrets (par nom de clé et dans les URLs contenant des identifiants) permet de diagnostiquer immédiatement un environnement sans fuite de données sensibles.
 
-Le listener `PropertiesLogger` répond à ce besoin en affichant toutes les propriétés au démarrage, y compris si l'initialisation de la base de données ou d'un bean échoue ensuite.
+Avec Spring Boot, ce principe se met en œuvre via un listener dédié (`PropertiesLogger`) exécuté avant la création du contexte applicatif.
 
 ## Mise en place
 

@@ -8,7 +8,7 @@ import TechIcon from '../../../components/TechIcon.astro';
 ## Méthodes fournies nativement par `JpaRepository`
 
 :::note[Prérequis]
-La déclaration de l'interface `JpaRepository<T, ID>` est présentée dans [Configuration de la BDD](/formation-api-rest/spring-boot/configuration-bdd/#création-du-repository-dao), et sa première utilisation dans un contrôleur REST dans [Création d'une API CRUD](/formation-api-rest/api-rest/creation-crud/).
+La déclaration de l'interface `JpaRepository<T, ID>` est présentée dans [Configuration de la BDD](/formation-api-rest/spring-boot/configuration-bdd/#isoler-laccès-aux-données-pattern-repository), et sa première utilisation dans un contrôleur REST dans [Création d'une API CRUD](/formation-api-rest/api-rest/creation-crud/).
 :::
 
 Avant d'écrire la moindre requête personnalisée, hériter de `JpaRepository<T, ID>` fournit un socle complet de méthodes prêtes à l'emploi (issues de `ListCrudRepository` et `ListPagingAndSortingRepository`) :

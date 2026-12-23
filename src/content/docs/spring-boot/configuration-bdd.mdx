@@ -4,9 +4,13 @@ title: "Configuration de la BDD"
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Configuration de la source de données (H2 vs PostgreSQL)
+Pour rester portable entre poste local, recette et production, une API ne code jamais en dur sa connexion SQL et ne couple pas sa logique métier au moteur de base de données. La mise en place repose sur trois responsabilités distinctes : externaliser les paramètres de connexion, maîtriser explicitement le schéma SQL et structurer l'accès aux données (mapping objet-relationnel et pattern Repository).
 
-Dans `src/main/resources/application.properties`, commencez par configurer la connexion propre au moteur de base de données :
+## Externaliser la connexion à la base de données
+
+Les paramètres de connexion (pilote, URL, identifiants) relèvent de l'environnement d'exécution, jamais du code compilé. Une base embarquée en mémoire permet de démarrer localement sans infrastructure (ici **H2**, retenue pour la formation), tandis que les environnements partagés s'appuient sur un serveur SQL dédié (ici **PostgreSQL**).
+
+Avec Spring Boot, cette configuration se déclare dans `src/main/resources/application.properties` :
 
 <Tabs>
 <TabItem label="H2 (en mémoire / local)">
@@ -50,9 +54,11 @@ spring.datasource.password=***
 </TabItem>
 </Tabs>
 
-### Configuration JPA / Hibernate commune (H2 et PostgreSQL)
+### Maîtriser le schéma SQL plutôt que le laisser générer par l'ORM
 
-Ajoutez ensuite la configuration JPA commune, quel que soit le moteur utilisé :
+Laisser un ORM créer ou altérer automatiquement les tables à partir du code expose à des migrations incontrôlées et à des écarts entre environnements. On pilote donc le schéma explicitement par des scripts SQL versionnés et on désactive la génération automatique côté ORM.
+
+Avec JPA / Hibernate, ajoutez la propriété commune quel que soit le moteur utilisé :
 
 ```properties title="src/main/resources/application.properties"
 # Désactive la création automatique des tables par Hibernate (on utilise schema.sql)
@@ -61,7 +67,9 @@ spring.jpa.hibernate.ddl-auto=none
 
 ## Initialisation des tables et des données
 
-Créez `schema.sql` et `data.sql` dans `src/main/resources/`. Avec une base embarquée (H2) et `ddl-auto=none`, Spring Boot les exécute automatiquement au démarrage (d'abord `schema.sql`, puis `data.sql`) :
+Versionner la définition du schéma (`DDL`) et un jeu de données initial déterministe garantit que chaque poste et chaque environnement de test démarre sur une base identique. Pour faire évoluer un schéma existant en production, [un outil de migration versionné](/formation-api-rest/acces-donnees/migrations-flyway/) prend ensuite le relais.
+
+Avec Spring Boot, une base embarquée (H2) et `ddl-auto=none`, les fichiers `schema.sql` puis `data.sql` placés dans `src/main/resources/` sont exécutés automatiquement au démarrage :
 
 <Tabs>
 <TabItem label="schema.sql">
@@ -88,9 +96,11 @@ INSERT INTO vin (chateau, appellation, prix) VALUES ('Domaine Lejeune', 'Pommard
 </TabItem>
 </Tabs>
 
-## Création de l'entité Java (JPA)
+## Modéliser une table en objet (entité JPA)
 
-Créez la classe métier mappée sur la table `vin` :
+Le mapping objet-relationnel associe une table SQL et ses colonnes à un objet typé identifié par sa clé primaire, afin de manipuler les lignes de manière sûre dans le code applicatif.
+
+Avec JPA, déclarez la classe métier mappée sur la table `vin` :
 
 ```java title="src/main/java/fr/insee/formationapirest/model/Vin.java"
 package fr.insee.formationapirest.model;
@@ -116,7 +126,7 @@ public class Vin {
 ```
 
 :::caution[N'oubliez pas les getters et setters]
-Sans getters/setters, Jackson ne pourra pas sérialiser les champs en JSON lors de vos appels API. Si vous utilisez **Lombok**, placez les annotations **`@Getter`** et **`@Setter` sur la classe** (et non sur les attributs) :
+Sans getters/setters, Jackson ne pourra pas sérialiser les champs en JSON lors de vos appels API. Si vous utilisez **Lombok** (bibliothèque de génération de code retenue dans ce support), placez les annotations **`@Getter`** et **`@Setter` sur la classe** (et non sur les attributs) :
 
 ```java
 @Getter
@@ -131,9 +141,13 @@ public class Vin { ... }
 Pour approfondir les valeurs de `ddl-auto`, l'utilisation d'un schéma autre que `public`, le rôle des annotations (`@Entity`, `@Table`, `@Id`, `@GeneratedValue`, `@Column`) et le choix de la clé primaire (`Long` en `IDENTITY` vs `SEQUENCE` vs `UUIDv7`), consultez la page [Rappels JPA : entités, mapping et clés](/formation-api-rest/acces-donnees/rappels-jpa/).
 :::
 
-## Création du Repository (DAO)
+## Isoler l'accès aux données (pattern Repository)
 
-- `JpaRepository<T, ID>` est une interface Spring Data JPA (appuyée sur Hibernate) qui fournit nativement toutes les opérations CRUD (`findAll`, `findById`, `save`, `deleteById`…).
+Le pattern **Repository** encapsule les opérations de persistance derrière une interface dédiée, afin de découpler la logique métier de la plomberie SQL CRUD répétitive.
+
+Avec Spring Data JPA (appuyé sur Hibernate) :
+
+- `JpaRepository<T, ID>` fournit nativement toutes les opérations CRUD (`findAll`, `findById`, `save`, `deleteById`…).
 - En **étendant** cette interface, on précise le type de l'entité (`Vin`) et le type de sa clé primaire (`Long`) :
 
 ```java title="src/main/java/fr/insee/formationapirest/repository/VinRepository.java"

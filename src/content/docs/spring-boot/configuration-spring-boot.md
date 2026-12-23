@@ -1,10 +1,14 @@
 ---
-title: "Configuration de Spring Boot"
+title: "Configuration externalisée (Spring Boot)"
 ---
+
+Un même livrable compilé doit pouvoir s'exécuter en local, en recette et en production sans être reconstruit. Tout ce qui varie d'un environnement à l'autre (URLs, seuils, drapeaux de fonctionnalités, identifiants) est donc **externalisé hors du code**, assorti de valeurs par défaut sûres et surchargeable au démarrage via les variables d'environnement ou les arguments de lancement.
 
 ## Lancer l'application en local
 
-Démarrez l'application directement depuis Maven (avec rechargement à chaud si *Spring Boot DevTools* est présent) :
+Lors du développement, il est utile de pouvoir surcharger ponctuellement un paramètre au lancement sans modifier les fichiers versionnés du dépôt.
+
+Avec Maven, démarrez l'application (avec rechargement à chaud si *Spring Boot DevTools* est présent) :
 
 ```bash
 mvn spring-boot:run
@@ -16,9 +20,11 @@ Pour surcharger ponctuellement des propriétés au démarrage :
 mvn spring-boot:run -Dspring-boot.run.arguments="--formationapirest.environnement=Toto --monNom=Varlet"
 ```
 
-## Injection de propriétés (`@Value`)
+## Lire des paramètres externalisés (`@Value` et `@ConfigurationProperties`)
 
-Vous pouvez injecter une valeur issue de `application.properties` (ou d'une variable d'environnement / ligne de commande) dans un composant Spring avec `@Value` :
+Un paramètre isolé peut être injecté directement avec une valeur de repli explicite (ou provoquer un échec rapide au démarrage s'il est obligatoire et manquant). Lorsque plusieurs paramètres gravitent autour d'un même domaine, les regrouper dans un objet de configuration typé rend le code plus clair et plus facile à valider.
+
+Avec Spring Boot, vous pouvez injecter une valeur issue de `application.properties` (ou d'une variable d'environnement / ligne de commande) dans un composant avec `@Value` :
 
 ```properties title="src/main/resources/application.properties"
 monNom=Gaetan
@@ -52,9 +58,11 @@ Démarrez l'application et accédez à [http://localhost:8080/mon-nom](http://lo
 Si vous avez plusieurs propriétés liées (ex. `app.api.url`, `app.api.timeout`), il existe une alternative à `@Value` : regrouper ces champs dans une classe (ou un `record`) annotée avec `@ConfigurationProperties(prefix = "app.api")`.
 :::
 
-## Activer une classe selon une propriété
+## Activer conditionnellement un composant
 
-Vous pouvez conditionner l'enregistrement d'un bean Spring (`@Service`, `@Configuration`, `@Bean`…) à la valeur d'une propriété :
+Certaines implémentations ou fonctionnalités ne doivent être actives que dans un contexte donné (mode local, drapeau de fonctionnalité / *feature flag*, choix d'adaptateur). Conditionner l'activation au démarrage évite les `if/else` dispersés dans le code métier.
+
+Avec Spring Boot, vous pouvez conditionner l'enregistrement d'un bean (`@Service`, `@Configuration`, `@Bean`…) à la valeur d'une propriété :
 
 - **`@ConditionalOnProperty`** : active la classe uniquement si la propriété correspond à `havingValue` (`matchIfMissing = false` par défaut : si la propriété est absente, le bean n'est pas créé).
 

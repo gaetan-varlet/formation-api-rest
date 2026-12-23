@@ -5,21 +5,11 @@ title: "Configuration des logs"
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import TechIcon from '../../../components/TechIcon.astro';
 
-## Configuration de Logback
+Les journaux applicatifs (*logs*) constituent le premier outil de diagnostic en exploitation. Contrairement à des affichages bruts sur la console, un système de journalisation dédié classe chaque événement par niveau de gravité, ajuste la verbosité par module ou par environnement sans recompiler, et produit une sortie exploitable par les outils de collecte (en privilégiant la sortie standard `stdout` en environnement conteneurisé ou centralisé).
 
-Spring Boot utilise **Logback** par défaut. C'est l'implémentation de référence de **SLF4J** (*Simple Logging Facade for Java*), le standard de fait pour le logging dans l'écosystème Java : votre code Java passe par la façade SLF4J (ce qui le découple du moteur utilisé), et Logback exécute concrètement l'écriture et le formatage des logs.
+## Niveaux de journalisation et façade découplée
 
-Les niveaux de logs se configurent directement via les properties :
-
-```properties title="src/main/resources/application.properties"
-# Niveaux de logs (ERROR, WARN, INFO, DEBUG, TRACE)
-logging.level.root=INFO
-logging.level.fr.insee=DEBUG
-# Coloration ANSI des logs en local (surcharger avec NEVER hors local / sur Kubernetes)
-spring.output.ansi.enabled=ALWAYS
-```
-
-Les niveaux suivent une **hiérarchie stricte** (du plus grave au plus détaillé) : activer un niveau affiche automatiquement tous les niveaux plus critiques situés au-dessus (ainsi, `INFO` affiche `INFO`, `WARN` et `ERROR`, et masque `DEBUG` et `TRACE`).
+Les niveaux de logs suivent une **hiérarchie stricte** (du plus grave au plus détaillé) : activer un niveau affiche automatiquement tous les niveaux plus critiques situés au-dessus (ainsi, `INFO` affiche `INFO`, `WARN` et `ERROR`, et masque `DEBUG` et `TRACE`).
 
 | Niveau | Quand l'utiliser ? | Exemple |
 | :--- | :--- | :--- |
@@ -28,6 +18,18 @@ Les niveaux suivent une **hiérarchie stricte** (du plus grave au plus détaill�
 | **`INFO`** *(défaut)* | Étapes clés du cycle de vie ou événements métier importants | Démarrage de l'application, lancement d'un traitement |
 | **`DEBUG`** | Détails techniques utiles au diagnostic en développement | Paramètres reçus, réponse d'une API externe |
 | **`TRACE`** | Suivi très fin et verbeux (rarement activé en continu) | Détail itération par itération, contenu complet d'un flux |
+
+Par ailleurs, pour pouvoir faire évoluer le formatage ou le moteur d'écriture sans réécrire le code métier, on s'appuie sur une **façade de journalisation** découplée de son implémentation.
+
+Dans l'écosystème Java / Spring Boot, cette façade est **SLF4J** (*Simple Logging Facade for Java*) et le moteur configuré par défaut est **Logback**. Les niveaux se règlent directement via les properties :
+
+```properties title="src/main/resources/application.properties"
+# Niveaux de logs (ERROR, WARN, INFO, DEBUG, TRACE)
+logging.level.root=INFO
+logging.level.fr.insee=DEBUG
+# Coloration ANSI des logs en local (surcharger avec NEVER hors local / sur Kubernetes)
+spring.output.ansi.enabled=ALWAYS
+```
 
 :::tip[Cibler par package plutôt que tout passer en `DEBUG`]
 Gardez `logging.level.root=INFO` pour ne pas être noyé par les logs internes des frameworks (Spring, Tomcat, Hibernate…), et passez uniquement votre package (`fr.insee`) — ou ponctuellement un package tiers précis comme `logging.level.org.springframework.security=DEBUG` — en `DEBUG` lors d'un diagnostic. *(Le niveau `OFF` permet à l'inverse de couper totalement un logger.)*
@@ -58,7 +60,9 @@ logging.charset.file=UTF-8
 
 ## Écrire des logs dans son code Java
 
-Dans votre code, on utilise donc l'interface **SLF4J** (jamais `System.out.println` dans une application). Avec **Lombok**, l'annotation `@Slf4j` génère automatiquement l'attribut `log` à la compilation, ce qui évite la déclaration manuelle via `LoggerFactory` :
+Évitez systématiquement la sortie console brute, dépourvue de niveau, d'horodatage et de filtrage dynamique, et privilégiez les **messages paramétrés** plutôt que la concaténation afin d'éviter le coût de formatage lorsque le niveau est désactivé.
+
+En Java, utilisez donc l'interface **SLF4J** (jamais `System.out.println` dans une application). **Lombok** (raccourci optionnel retenu dans ce support) fournit l'annotation `@Slf4j` qui génère automatiquement l'attribut `log` à la compilation, évitant la déclaration manuelle via `LoggerFactory` :
 
 <Tabs>
 <TabItem label="Avec Lombok (@Slf4j)">
@@ -107,7 +111,9 @@ public class TestController {
 
 ## Logger les requêtes SQL
 
-Deux **alternatives indépendantes** existent pour afficher les requêtes SQL en développement. **Choisissez l'une ou l'autre** selon votre besoin (ne configurez pas les deux en même temps, sinon les requêtes seront logguées en double) :
+Un ORM masque les requêtes SQL réellement envoyées à la base, ce qui complique le diagnostic de performance. Deux niveaux d'observation existent : au niveau de l'**ORM** (rapide à activer, mais limité aux requêtes générées par l'ORM et souvent sans valeurs réelles ni durée), ou via un **proxy placé sur la couche connexion** (exhaustif : toutes les requêtes, valeurs réelles des paramètres et temps d'exécution).
+
+Avec Spring Boot, ce sont deux **alternatives indépendantes** (**choisissez l'une ou l'autre**, sans les cumuler pour éviter les logs en double), avec **`datasource-proxy`** comme implémentation retenue ici pour le proxy JDBC :
 
 | Approche | Mise en place | Richesse des logs |
 | :--- | :--- | :--- |

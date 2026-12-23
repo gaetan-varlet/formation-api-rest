@@ -4,11 +4,13 @@ title: "Formatage automatique du code (Spotless)"
 
 ## Pourquoi automatiser le formatage ?
 
-Sans règle outillée dans le projet, chaque développeur formate le code selon les réglages de son IDE (espaces vs tabulations, longueur de ligne, ordre des imports, sauts de ligne…). **Spotless** garantit un formatage strictement identique pour toute l'équipe :
+Sans règle outillée dans le dépôt, chaque développeur formate le code selon les réglages de son éditeur (espaces vs tabulations, longueur de ligne, ordre des imports, sauts de ligne…). Un **formateur automatique** versionné garantit un style strictement identique pour toute l'équipe :
 
-- **Relectures de Merge Requests (MR) simplifiées :** les `git diff` ne montrent que les vraies modifications fonctionnelles ou techniques, sans être pollués par des dizaines de lignes reformatées par l'IDE d'un autre développeur.
-- **Zéro débat de style en équipe :** les conventions sont versionnées dans `pom.xml` et appliquées automatiquement par une seule commande Maven.
-- **Cohérence globale :** permet de formater le code Java, l'ordre des imports, le `pom.xml`, les scénarios Cucumber (`.feature`) et d'autres fichiers texte du dépôt (`.md`, `.gitignore`…).
+- **Relectures de Merge Requests (MR) simplifiées :** les `git diff` ne montrent que les vraies modifications fonctionnelles ou techniques, sans être pollués par des dizaines de lignes reformatées par l'éditeur d'un autre développeur.
+- **Zéro débat de style en équipe :** les conventions sont versionnées dans le dépôt et appliquées automatiquement par une seule commande.
+- **Cohérence globale :** permet de formater uniformément le code source, les fichiers de configuration, les scénarios de test et la documentation texte (`.md`, `.gitignore`…).
+
+Dans ce support Java / Maven, le formateur automatique retenu est **Spotless** (associé à `google-java-format` en style AOSP), parmi d'autres outils équivalents.
 
 ## Configuration dans `pom.xml`
 
@@ -105,9 +107,9 @@ Selon le réglage local `core.autocrlf` du poste, Git ne réagit pas de la même
 | **`core.autocrlf=false`** *(ou option absente)* | Aucune conversion : enregistre tel quel (`LF` ou `CRLF`) | Aucune conversion : extrait tel quel | Si un éditeur Windows écrit en `CRLF`, le `CRLF` est commité dans Git → faux `git diff` entre postes et **échec en CI** |
 | **Avec `.gitattributes` (`eol=lf`)** *(recommandé)* | Convertit `CRLF` → `LF` (prioritaire sur `core.autocrlf`) | Garde **`LF`** sur le disque (Windows, Ubuntu et CI) | **Aucun conflit** : tout le monde lit et écrit en `LF` |
 
-### La solution : associer `.gitattributes` et `<lineEndings>UNIX</lineEndings>`
+### Normaliser les fins de lignes dans le dépôt (`.gitattributes`)
 
-Ajoutez un fichier **`.gitattributes`** à la racine du dépôt :
+Pour aligner le dépôt et l'outil de formatage, associez un fichier **`.gitattributes`** à la racine du dépôt avec `<lineEndings>UNIX</lineEndings>` dans Spotless :
 
 ```text title=".gitattributes"
 # Uniformise les fins de lignes en LF sur tous les OS (Windows, macOS, Linux)
@@ -134,7 +136,9 @@ mvn spotless:apply
 *(Si l'historique Git était déjà en `LF` grâce à `core.autocrlf=true`, seuls les fichiers réellement modifiés par Spotless apparaîtront dans le commit.)* Pensez ensuite à référencer le hash de ce commit dans `.git-blame-ignore-revs` (voir l'encadré en bas de page).
 :::
 
-## Utilisation au quotidien
+## Corriger en local, contrôler sans modifier
+
+Un formateur automatique s'utilise selon deux modes complémentaires : la correction sur le poste avant de commiter, et la vérification en lecture seule pour détecter toute dérive sans altérer les fichiers.
 
 - **Formater automatiquement le projet avant de commiter :**
 
@@ -148,10 +152,40 @@ mvn spotless:apply
 mvn spotless:check
 ```
 
-## Vérification dans la CI GitLab
+:::tip[Éviter les oublis en local avec un hook Git `pre-commit`]
+Si vous craignez d'oublier de formater avant de commiter, Git permet de déclencher automatiquement une commande à chaque `git commit` via un **hook `pre-commit` local** (fichier `.git/hooks/pre-commit`, rendu exécutable avec `chmod +x .git/hooks/pre-commit`). Comme `.git/hooks/` n'est pas versionné, cette configuration reste **propre à votre poste et projet par projet**.
 
-**Approche recommandée : un job dédié tôt dans le pipeline.**
-Placer `mvn spotless:check` dans une étape dédiée au début du pipeline donne un retour rapide au développeur en cas d'oubli avant même de lancer les tests longs, et permet de voir immédiatement pourquoi le pipeline échoue :
+**Option 1 — Vérifier et bloquer *(la plus sûre)* :** le hook ne modifie jamais votre index Git et bloque simplement le commit en cas d'oubli :
+
+```sh title=".git/hooks/pre-commit"
+#!/bin/sh
+mvn spotless:check
+```
+
+**Option 2 — Formater et ré-indexer automatiquement :** `set -e` arrête le script (et annule le commit) si le formatage échoue ; on ré-indexe ensuite **uniquement les fichiers déjà sélectionnés** — évitez `git add .`, qui embarquerait aussi vos autres fichiers en cours hors du commit :
+
+```sh title=".git/hooks/pre-commit"
+#!/bin/sh
+set -e
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED_FILES" ] && exit 0
+
+mvn spotless:apply
+
+printf '%s\n' "$STAGED_FILES" | while IFS= read -r file; do
+  git add -- "$file"
+done
+```
+
+*(Limite de l'option 2 : si vous utilisez des commits partiels de lignes via `git add -p`, `git add` ré-indexera le fichier entier.)* Dans tous les cas, ce hook reste un confort individuel qui **ne remplace pas** la vérification en CI, seul garde-fou partagé par toute l'équipe.
+:::
+
+## Contrôler le formatage tôt en CI (*fail-fast*)
+
+Placer la vérification de formatage dans une étape dédiée au début du pipeline (*fail-fast*) donne un retour immédiat en cas d'oubli avant même de lancer les tests longs, et permet d'identifier instantanément la cause d'un échec.
+
+Dans GitLab CI, voici la configuration recommandée :
 
 ```yaml title=".gitlab-ci.yml"
 job_code_formatting:
@@ -160,7 +194,7 @@ job_code_formatting:
     - mvn spotless:check
 ```
 
-### Alternative : rattacher `spotless:check` à `mvn verify`
+### Pourquoi éviter de le coupler à la phase de tests
 
 Il est techniquement possible d'exécuter Spotless automatiquement pendant `mvn verify` en ajoutant `<executions>` dans `pom.xml` :
 
