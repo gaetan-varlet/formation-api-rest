@@ -2,9 +2,13 @@
 title: "Configuration pour les tests"
 ---
 
+Mettre en place l'outillage de test d'une API répond à trois objectifs : isoler les dépendances de test hors du livrable de production, dissocier la boucle rapide (tests unitaires) de la vérification complète (tests d'intégration), et mesurer la qualité réelle de la suite au-delà du simple pourcentage de lignes exécutées.
+
 ## Les bibliothèques de test
 
-Ajoutez la dépendance de test Spring Boot (en portée `test`, pour ne pas l'embarquer dans le livrable final) — **elle est déjà fournie par défaut par Spring Initializr** lors de la création d'un projet Spring Web :
+Une pile de test regroupe trois rôles complémentaires : un **moteur d'exécution**, des **assertions lisibles** et un outil de **doublures (*mocks*)** pour isoler les collaborateurs.
+
+Avec Spring Boot, ajoutez la dépendance de test en portée `test` (pour ne pas l'embarquer dans le livrable final) — **elle est déjà fournie par défaut par Spring Initializr** lors de la création d'un projet Spring Web :
 
 ```xml title="pom.xml"
 <dependency>
@@ -21,9 +25,11 @@ Ce starter embarque automatiquement l'écosystème standard de test Java / Sprin
 - **Hamcrest / JsonPath** (assertions sur les structures JSON) ;
 - **Spring Test** (`@SpringBootTest`, `MockMvc`, `RestTestClient`…).
 
-## Exécution avec Maven : Surefire vs Failsafe
+## Séparer tests rapides et tests d'intégration (Surefire vs Failsafe)
 
-Maven distingue l'exécution des tests unitaires rapides de celle des tests d'intégration plus longs grâce à deux plugins :
+Pour garder une boucle de retour rapide au quotidien sans exécuter les tests longs à chaque compilation, on sépare les tests unitaires (rapides, en mémoire) des tests d'intégration (plus longs, avec contexte applicatif).
+
+Maven assure cette séparation grâce à deux plugins :
 
 | Plugin | Convention de nommage | Phase Maven | Usage typique |
 | --- | --- | --- | --- |
@@ -73,13 +79,7 @@ Si `spring.output.ansi.enabled=ALWAYS` est déjà défini dans `application.prop
 
 ## Couverture de code avec JaCoCo
 
-**JaCoCo** (*Java Code Coverage*) mesure les zones du code source exécutées pendant les tests :
-
-- Génère un rapport HTML consultable localement dans `target/site/jacoco/index.html`.
-- Génère un rapport exploitable par **SonarQube** (`target/jacoco.exec` / XML).
-- Peut faire échouer le build si un seuil minimal de couverture n'est pas atteint (via le goal `check`).
-
-### Métriques principales
+La **couverture de code** mesure quelles zones du code source sont réellement traversées pendant l'exécution des tests :
 
 - **Lines coverage :** pourcentage de lignes de code dans lesquelles les tests sont passés.
 - **Branches coverage :** pourcentage de branches conditionnelles (liées aux `if`/`else`, `switch`…) effectivement traversées.
@@ -88,6 +88,12 @@ Si `spring.output.ansi.enabled=ALWAYS` est déjà défini dans `application.prop
 :::caution[Limite de la couverture de code]
 Un taux de couverture élevé (même 100 %) prouve uniquement que les lignes ont été **traversées**, pas que les résultats ont été correctement vérifiés par des assertions pertinentes.
 :::
+
+En Java / Maven, **JaCoCo** (*Java Code Coverage*) est l'outil standard retenu pour produire ces rapports :
+
+- Génère un rapport HTML consultable localement dans `target/site/jacoco/index.html`.
+- Génère un rapport exploitable par **SonarQube** (`target/jacoco.exec` / XML).
+- Peut faire échouer le build si un seuil minimal de couverture n'est pas atteint (via le goal `check`).
 
 ### Configuration Maven
 
@@ -121,11 +127,13 @@ Un taux de couverture élevé (même 100 %) prouve uniquement que les lignes ont
 
 Pour dépasser les limites d'un simple pourcentage de couverture, le **mutation testing** vérifie si vos assertions détectent réellement les régressions :
 
-1. **PiTest** injecte automatiquement de petits défauts (*mutations*) dans le code compilé (inverser un `>`, supprimer un appel de méthode, changer une constante…).
+1. Un outil de mutation injecte automatiquement de petits défauts (*mutations*) dans le code compilé (inverser un `>`, supprimer un appel de méthode, changer une constante…).
 2. La suite de tests est relancée sur chaque mutant :
    - Si au moins un test échoue → la mutation est **tuée** (bon signe).
    - Si tous les tests continuent de passer → la mutation **survit** (assertion manquante ou code mort).
 3. Le rapport (`target/pit-reports/index.html`) donne le pourcentage de mutations tuées.
+
+En Java / Maven, **PiTest** est l'outil de tests de mutation retenu dans ce support.
 
 ### Configuration Maven et exécution
 

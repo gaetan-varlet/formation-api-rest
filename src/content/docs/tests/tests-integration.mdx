@@ -7,13 +7,13 @@ import TechIcon from '../../../components/TechIcon.astro';
 
 ## Principes
 
-Contrairement aux tests unitaires isolés, un **test d'intégration** démarre le contexte Spring complet et envoie des requêtes HTTP vers votre API :
+Contrairement aux tests unitaires isolés, un **test d'intégration** démarre l'application complète et envoie des requêtes HTTP pour valider toute la chaîne en boîte noire : filtres, sécurité, validation des entrées, logique métier, accès aux données et réponse HTTP complète (statut, corps JSON, en-têtes).
 
-- La requête traverse toute la chaîne réelle : filtres de sécurité, validation `@Valid`, contrôleur, service, repository et base de données de test (H2 en mémoire ou Testcontainers).
-- Les assertions vérifient la réponse HTTP complète (statut, corps JSON, en-têtes).
-- Par convention Maven Failsafe, ces classes peuvent être suffixées par `*IT.java` (exécutées lors de `mvn verify`, voir [Configuration pour les tests](/formation-api-rest/tests/configuration-tests/)).
+Avec Spring Boot, le contexte applicatif démarre avec une base de test (H2 en mémoire ou Testcontainers) et les classes sont suffixées par `*IT.java` par convention Maven Failsafe (exécutées lors de `mvn verify`, voir [Configuration pour les tests](/formation-api-rest/tests/configuration-tests/)).
 
 ### Quel client et quel mode choisir ?
+
+Deux modes d'exécution existent pour tester une API HTTP : **simuler le pipeline HTTP en mémoire** (rapide, sans port réseau) ou **démarrer un vrai serveur HTTP sur un port éphémère** (indispensable pour tester le serveur lui-même : compression, streaming, vraie authentification par jeton).
 
 Avec Spring Boot 4, **`RestTestClient`** est l'outil recommandé : son API fluide est alignée sur `RestClient`, il sérialise directement les objets en JSON sans nécessiter `JsonMapper` et s'utilise dans les deux modes ci-dessous (`MockMvc` reste couvert en alternative pour les projets existants) :
 
@@ -46,7 +46,9 @@ Pour éviter de maintenir un second fichier `application.properties` dans `src/t
 
 ### Mutualiser la configuration sur plusieurs classes `*IT`
 
-Contrairement à Cucumber (qui s'appuie sur une classe « lanceur » unique), **en JUnit 5 chaque classe `*IT` doit porter la configuration `@SpringBootTest`**. Spring met automatiquement ce contexte en cache : tant que vos classes partagent exactement la même configuration, Spring **ne démarre qu'une seule fois** pour toute la suite de tests.
+Pour préserver la vitesse d'exécution, l'objectif est de **démarrer l'application une seule fois** et de partager ce contexte entre toutes les classes de test d'intégration.
+
+Contrairement à Cucumber (qui s'appuie sur une classe « lanceur » unique), **en JUnit 5 chaque classe `*IT` doit porter la configuration `@SpringBootTest`**. Spring met automatiquement ce contexte en cache tant que vos classes partagent exactement la même configuration.
 
 Si vous n'avez qu'une seule classe de test, vous pouvez poser les annotations directement dessus. Dès que vous avez plusieurs classes `*IT`, regroupez-les dans une **méta-annotation** `@IntegrationTest` *(ou une classe abstraite mère)* afin de ne rien dupliquer et garantir le partage du même contexte en cache :
 
@@ -322,9 +324,11 @@ void doitUploaderDepuisTestResources() throws Exception {
 - **Passer sur un vrai serveur Tomcat :** ajoutez `webEnvironment = WebEnvironment.RANDOM_PORT` sur `@SpringBootTest` *(votre code `RestTestClient` reste inchangé)*. <TechIcon name="warning" /> **Attention :** ce mode démarre Tomcat et, si vous panachez des classes en `MOCK` et d'autres en `RANDOM_PORT`, Spring crée un **second contexte en cache** distinct, ce qui allonge le temps de démarrage global.
 :::
 
-## Tester des endpoints sécurisés (`spring-security-test`)
+## Tester des endpoints sécurisés (simuler l'identité et les rôles)
 
-Si vos endpoints sont protégés par Spring Security, ajoutez la dépendance `spring-security-test` (inutile si aucune route n'est sécurisée). C'est précisément cette bibliothèque qui fournit `@WithMockUser` (ainsi que des utilitaires comme `SecurityMockMvcRequestPostProcessors`) pour simuler un utilisateur authentifié, ses rôles et son `Principal` sans avoir besoin d'un jeton Keycloak réel :
+Tester les règles d'autorisation (`401`, `403`, `200`) ne doit pas dépendre d'un fournisseur d'identité externe : on injecte une identité et des rôles simulés directement dans le contexte de la requête.
+
+Avec Spring Security, ajoutez la dépendance `spring-security-test` (inutile si aucune route n'est sécurisée), qui fournit `@WithMockUser` (et `SecurityMockMvcRequestPostProcessors`) pour simuler un utilisateur, ses rôles et son `Principal` sans jeton Keycloak réel :
 
 ```xml title="pom.xml"
 <dependency>

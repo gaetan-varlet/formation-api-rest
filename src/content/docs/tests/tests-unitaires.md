@@ -2,11 +2,13 @@
 title: "Les tests unitaires"
 ---
 
-Un **test unitaire** vérifie une classe ou une méthode métier **en mémoire, sans démarrer le contexte Spring** ni base de données. Les classes de test se placent dans `src/test/java` (dans le même package que la classe testée) et se terminent par **`Test`** pour être exécutées lors de `mvn test`.
+Un **test unitaire** vérifie rapidement et de façon déterministe une unité de logique métier en mémoire, sans base de données ni serveur HTTP (selon la structure *Given / When / Then* ou *Arrange / Act / Assert*). On ne recourt à des doublures (*mocks* / *stubs*) que lorsqu'il faut isoler un collaborateur externe.
 
-*(Comme vu dans [Stratégies de tests](/formation-api-rest/tests/strategie-tests/), privilégiez les tests unitaires purs sur la logique métier sans dépendance technique ; lorsque vous devez isoler une dépendance comme un repository, utilisez **Mockito**.)*
+En Java / Spring Boot, les classes de test se placent dans `src/test/java` (dans le même package que la classe testée) et se terminent par **`Test`** pour être exécutées lors de `mvn test`, en s'appuyant sur **JUnit 5**, **AssertJ** et **Mockito** (embarqués par le starter de test Spring Boot).
 
-## Test unitaire pur (sans Spring ni mock)
+*(Comme vu dans [Stratégies de tests](/formation-api-rest/tests/strategie-tests/), privilégiez les tests unitaires purs sur la logique métier sans dépendance technique.)*
+
+## Test unitaire pur (sans framework ni doublure)
 
 Pour une règle de calcul ou un validateur sans dépendance externe, JUnit 5 et AssertJ suffisent — l'exécution prend quelques millisecondes :
 
@@ -32,9 +34,11 @@ class TarifCalculateurTest {
 }
 ```
 
-## Isoler une dépendance avec Mockito (`VinServiceTest`)
+## Isoler un collaborateur avec une doublure (Mockito)
 
-Lorsque la classe testée collabore avec un `@Repository` ou un autre service, **`@ExtendWith(MockitoExtension.class)`** initialise les doublures déclarées avec `@Mock` et les injecte dans la classe testée via `@InjectMocks` :
+Une doublure (*stub* / *mock*) remplace un collaborateur externe (accès à la base, autre service) par un comportement simulé, afin de tester uniquement la logique de la classe ciblée sans infrastructure.
+
+En Java, **Mockito** (embarqué par le starter de test Spring Boot) initialise ces doublures avec `@ExtendWith(MockitoExtension.class)`, `@Mock` et `@InjectMocks` :
 
 ```java title="src/test/java/fr/insee/formationapirest/service/VinServiceTest.java"
 import static org.assertj.core.api.Assertions.assertThat;

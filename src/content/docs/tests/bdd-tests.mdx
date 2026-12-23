@@ -6,11 +6,13 @@ title: "Base de données dans les tests"
 Cette page pose uniquement les principes d'arbitrage entre **H2** (standard ou en mode PostgreSQL) et un vrai moteur **PostgreSQL** en test (**Testcontainers**, **Zonky Embedded Postgres**, etc.). La partie pratique sera rédigée ultérieurement.
 :::
 
-## H2 en mémoire vs PostgreSQL en test
+## Base en mémoire vs parité avec le SGBD de production
 
-Par défaut, les tests d'intégration s'appuient sur une base en mémoire **H2** *(voir [Configuration de la BDD](/formation-api-rest/spring-boot/configuration-bdd/))*, qui démarre instantanément sans Docker ni serveur externe.
+Tester l'accès aux données impose un compromis entre **vitesse et autonomie** (une base en mémoire sans infrastructure externe) et **parité stricte avec le moteur de production** (indispensable dès qu'on s'appuie sur du SQL ou des types spécifiques au SGBD).
 
-### Pourquoi l'alternance fonctionne : le rôle d'Hibernate
+Par défaut en Spring Boot, les tests d'intégration s'appuient sur une base en mémoire **H2** *(voir [Configuration de la BDD](/formation-api-rest/spring-boot/configuration-bdd/))*, qui démarre instantanément sans Docker ni serveur externe.
+
+### Pourquoi la substitution fonctionne tant qu'on reste dans l'ORM
 
 - **Abstraction du SQL :** Spring Data génère des requêtes abstraites (JPQL / requêtes dérivées).
 - **Rôle du dialecte :** Hibernate détecte le driver (`H2` ou `PostgreSQL`) et traduit le JPQL en SQL adapté au moteur sous-jacent :
@@ -18,7 +20,7 @@ Par défaut, les tests d'intégration s'appuient sur une base en mémoire **H2**
   - fonctions de date et concaténation adaptées au SGBD ;
   - stratégies de génération des clés primaires (`IDENTITY` vs `SEQUENCE`).
 
-### Où s'arrête la magie : quand H2 ne suffit plus
+### Où s'arrête la substitution : limites d'une base en mémoire
 
 Les écarts entre H2 et PostgreSQL apparaissent dès que l'on sort du SQL généré par JPA :
 
@@ -27,9 +29,11 @@ Les écarts entre H2 et PostgreSQL apparaissent dès que l'on sort du SQL géné
 
 ### Pistes pour limiter les écarts
 
-- **Émulation `MODE=PostgreSQL` dans H2 :** ajuste l'URL JDBC de H2 (`jdbc:h2:mem:testdb;MODE=PostgreSQL`) pour tolérer une partie de la syntaxe PostgreSQL, mais reste une couverture partielle.
-- **Zonky Embedded Postgres :** exécute un véritable PostgreSQL embarqué sans nécessiter Docker.
-- **Testcontainers (PostgreSQL) :** démarre un conteneur Docker PostgreSQL éphémère pendant les tests, garantissant une parité stricte avec la base de production.
+Trois stratégies existent pour rapprocher les tests du moteur de production, avec chacune une implémentation courante en Java / Spring :
+
+- **Émulation de dialecte (`H2` avec `MODE=PostgreSQL`) :** ajuste l'URL JDBC de H2 (`jdbc:h2:mem:testdb;MODE=PostgreSQL`) pour tolérer une partie de la syntaxe PostgreSQL, mais reste une couverture partielle.
+- **Moteur de production embarqué (*Zonky Embedded Postgres*) :** exécute un véritable PostgreSQL embarqué sans nécessiter Docker.
+- **Conteneur éphémère (*Testcontainers*) :** démarre un conteneur Docker PostgreSQL éphémère pendant les tests, garantissant une parité stricte avec la base de production.
 
 ## Règle d'arbitrage
 

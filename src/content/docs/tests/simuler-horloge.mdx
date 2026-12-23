@@ -4,21 +4,21 @@ title: "Simuler l'horloge en test (Clock)"
 
 import { Tabs, TabItem, Steps } from '@astrojs/starlight/components';
 
-Comment injecter l'horloge dans `src/main` et la maîtriser dans `src/test` sans fragiliser les tests
+Le temps est une dépendance externe non déterministe au même titre qu'une API tierce ou une base de données. L'injecter explicitement plutôt que lire l'horloge système rend les scénarios datés (échéances, expirations, changements d'heure) reproductibles et indépendants du fuseau horaire de la machine.
 
-:::note[Quel type `java.time` choisir ?]
-La présentation comparée de `Instant`, `OffsetDateTime`, `ZonedDateTime`, `LocalDateTime` et `LocalDate` (formats JSON, types SQL et règles de choix) est détaillée dans [Gestion des dates et du temps (`java.time`)](/formation-api-rest/api-rest/dates-java-time/).
-:::
+## Le problème : lire directement l'horloge système
 
-## Le problème : appeler `.now()` directement dans le code métier
-
-Appeler `LocalDateTime.now()` ou `Instant.now()` directement dans un service crée une dépendance cachée à l'horloge système :
+Lire directement l'horloge système dans un service métier — par exemple via `LocalDateTime.now()` ou `Instant.now()` en Java — crée une dépendance cachée :
 
 - **Tests non déterministes :** un test peut passer à 14h00 et échouer à 23h59 (changement de jour), un 29 février ou lors du passage à l'heure d'été.
 - **Scénarios datés impossibles à tester proprement :** vérifier qu'une facture expire après 30 jours ou qu'une règle s'applique avant une date limite oblige à bricoler des calculs relatifs (`now().minusDays(...)`) ou à attendre.
 - **Couplage au fuseau système :** `LocalDateTime.now()` sans `ZoneId` dépend de la configuration de la machine ou du conteneur (souvent UTC en CI, `Europe/Paris` en local).
 
 **Principe :** traiter le temps comme une **dépendance externe** (au même titre qu'une [API HTTP tierce](/formation-api-rest/tests/api-externes/)) et l'**injecter par constructeur**.
+
+:::note[Quel type `java.time` choisir ?]
+La présentation comparée de `Instant`, `OffsetDateTime`, `ZonedDateTime`, `LocalDateTime` et `LocalDate` (formats JSON, types SQL et règles de choix) est détaillée dans [Gestion des dates et du temps (`java.time`)](/formation-api-rest/api-rest/dates-java-time/).
+:::
 
 ## Quelle approche choisir : `java.time.Clock` ou interface dédiée ?
 

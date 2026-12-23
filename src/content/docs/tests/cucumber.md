@@ -4,17 +4,20 @@ title: "Tests BDD avec Cucumber"
 
 ## Principes
 
-- Framework de tests pour l'implémentation de scénarios **BDD** (*Behavior-Driven Development*).
-- Utilisation du langage **Gherkin**, proche du langage humain et lisible par les non-informaticiens, pour spécifier les comportements attendus.
-- Écriture d'un code de **glue** en Java pour relier les étapes Gherkin au code testé.
-- Utilisable aussi bien pour des **tests unitaires** que pour des **tests d'intégration** Spring Boot.
-- Fournit une documentation vivante et toujours à jour (**living documentation**) grâce aux rapports d'exécution.
+Des spécifications écrites dans un document séparé divergent vite du code réellement déployé et testé. Le **BDD** (*Behavior-Driven Development*) répond à ce problème en décrivant les comportements attendus par des exemples concrets lisibles par tous (`Given / When / Then`), reliés au code par une couche d'adaptation (*glue*) : les mêmes scénarios servent alors de tests automatisés et de documentation vivante.
 
-## Living Documentation
+- **Arbitrage coût / bénéfice :** cette approche est pertinente lorsque les scénarios sont partagés ou relus hors du code ; à l'inverse, si seuls des développeurs lisent les tests, la couche de *glue* ajoute un coût de maintenance à peser face à des tests classiques en code.
+- **Implémentation retenue ici :** **Cucumber** (avec la syntaxe **Gherkin** et l'API **`cucumber-java8`**) est l'outil BDD optionnel retenu dans ce support, utilisable aussi bien en tests unitaires qu'en tests d'intégration Spring Boot.
+
+## Documentation vivante (*Living Documentation*)
+
+Généré automatiquement à chaque exécution de la suite, le rapport HTML reste toujours synchronisé avec les scénarios réellement vérifiés par le code :
 
 ![Rapport Cucumber](../../../assets/images/cucumber-report.png)
 
 ## Tests unitaires avec Cucumber
+
+Utilisés en mode unitaire, les scénarios vérifient la logique métier isolée en mémoire, sans serveur ni base de données.
 
 ### Bibliothèques
 
@@ -192,6 +195,8 @@ Pensez aussi à séparer les dossiers de `.feature` (ex. `features.unittests` et
 :::
 
 ## Tests d'intégration avec Spring Boot
+
+Les mêmes scénarios peuvent également piloter l'application complète et sa base de données de test.
 
 ### Configuration du contexte et du runner `*IT`
 
@@ -383,7 +388,9 @@ public class VinGlue implements En {
 
 ### Contrôle des droits d'accès
 
-Ajoutez `spring-security-test` pour injecter une authentification simulée via des tags Gherkin (`@WithRoleToto`, `@WithRoleAdmin`) :
+Pour valider la sécurité sans dépendre d'un serveur d'identité réel, on simule l'absence d'authentification (`401`), un rôle insuffisant (`403`) et le rôle autorisé (`200`).
+
+Avec Spring Security, ajoutez `spring-security-test` pour injecter une authentification simulée via des tags Gherkin (`@WithRoleToto`, `@WithRoleAdmin`) :
 
 ```xml title="pom.xml"
 <dependency>
