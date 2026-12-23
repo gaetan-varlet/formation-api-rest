@@ -160,6 +160,7 @@ export default defineConfig({
 						{ slug: 'spring-boot/presentation-spring' },
 						{ slug: 'spring-boot/injection-dependances' },
 						{ slug: 'spring-boot/hello-world' },
+						{ slug: 'spring-boot/modele-execution-http' },
 						{ slug: 'spring-boot/configuration-bdd' },
 						{ slug: 'spring-boot/configuration-logs' },
 						{ slug: 'spring-boot/configuration-spring-boot' },

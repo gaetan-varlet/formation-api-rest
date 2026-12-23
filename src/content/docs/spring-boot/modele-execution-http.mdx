@@ -1,0 +1,128 @@
+---
+title: "Modèle d'exécution HTTP : synchrone vs asynchrone (Spring MVC / Tomcat)"
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Un serveur HTTP traite en parallèle des requêtes provenant de dizaines ou de milliers de clients simultanés. La manière dont il associe ces requêtes aux *threads* du système d'exploitation — modèle **synchrone bloquant** ou modèle **asynchrone non bloquant** — détermine directement la lisibilité du code, la consommation mémoire, la résistance aux services lents et la capacité de montée en charge.
+
+## Qu'est-ce qu'un *thread* (et pourquoi est-ce une ressource limitée) ?
+
+Un ***thread*** (ou fil d'exécution) est une ligne d'exécution indépendante qui déroule les instructions d'un programme les unes après les autres. Pour répondre à plusieurs utilisateurs en même temps, un serveur utilise plusieurs threads en parallèle — un peu comme plusieurs guichets ouverts simultanément dans une agence pour servir plusieurs clients à la fois.
+
+Un thread classique est directement géré par le système d'exploitation (**thread OS**). C'est une ressource **relativement lourde et limitée** pour deux raisons :
+
+- **Mémoire réservée :** chaque thread OS réserve sa propre pile d'appels (*stack*) en RAM — typiquement autour de **1 Mo par thread** dans la JVM. 200 threads mobilisent déjà environ 200 Mo rien que pour leurs piles ; en créer 10 000 saturerait rapidement la mémoire d'un conteneur.
+- **Temps CPU de bascule (*context switching*) :** un serveur ne dispose que de quelques cœurs de processeur (souvent 2 à 8). Pour faire avancer des centaines de threads, le système d'exploitation doit sans cesse mettre un thread en pause et en réveiller un autre, ce qui consomme du CPU au-delà d'un certain seuil.
+
+C'est pourquoi un serveur ne crée pas un nouveau thread à l'infini pour chaque requête : il maintient un **pool de threads** de taille bornée, créés à l'avance et réutilisés d'une requête à l'autre.
+
+## Deux grands modèles d'exécution côté serveur
+
+### 1. Modèle synchrone : un thread par requête (*thread-per-request*)
+
+Dans ce modèle, chaque requête entrante obtient un thread dédié du pool :
+
+1. Un thread libre est pris dans le pool et suit la requête du début à la fin (lecture HTTP, logique métier, appels SQL ou HTTP externes, sérialisation de la réponse).
+2. Pendant toute attente d'entrée/sortie (**I/O** : réponse de la base de données, d'une API distante ou du disque), ce thread reste **bloqué** : il ne travaille pas, mais reste indisponible pour d'autres clients.
+3. Une fois la réponse envoyée, le thread est libéré et retourne dans le pool.
+4. Si tous les threads du pool sont occupés, les nouvelles requêtes patientent dans une file d'attente ; si cette file sature à son tour, les connexions sont rejetées.
+
+### 2. Modèle asynchrone non bloquant : boucle d'événements (*event loop*)
+
+Dans ce modèle, le serveur s'appuie sur un **très petit nombre de threads** (souvent proche du nombre de cœurs CPU) qui ne bloquent jamais :
+
+1. Un thread lit la requête et déclenche les appels d'entrée/sortie (base de données, API externe) de manière **non bloquante**.
+2. Au lieu d'attendre la réponse, il enregistre la suite du traitement (rappel / flux asynchrone) et passe immédiatement à une autre requête.
+3. Lorsque la réponse réseau ou base arrive, le système notifie la boucle d'événements, qui reprend le traitement et renvoie la réponse HTTP.
+
+:::caution[Règle impérative du non-bloquant : toute la chaîne doit l'être]
+Dans un serveur basé sur une boucle d'événements, **un seul appel bloquant** (pilote SQL classique, client HTTP bloquant, lecture fichier synchrone) immobilise l'un des rares threads de la boucle et dégrade brutalement toute l'application.
+:::
+
+## Synchrone vs asynchrone : avantages et limites
+
+| Critère | Synchrone (*un thread par requête*) | Asynchrone non bloquant (*event loop*) |
+| :--- | :--- | :--- |
+| **Lisibilité du code** | Code impératif séquentiel, naturel à écrire et relire | Lisible dans les langages dotés d'`async`/`await`, mais nettement plus complexe en Java réactif (pipelines enchaînés sans `async`/`await`) |
+| **Débogage & traces d'erreur** | *Stacktraces* linéaires et directes | *Stacktraces* plus verbeuses, voire fragmentées en programmation réactive |
+| **Écosystème & pilotes** | Compatible avec l'ensemble des bibliothèques bloquantes standard (SQL, clients HTTP…) | Exige des pilotes et bibliothèques non bloquants de bout en bout |
+| **Concurrence I/O massive** | Limité par la taille du pool de threads OS (~1 Mo de pile par thread) | Supporte des milliers de connexions simultanées avec très peu de threads et de RAM |
+| **Temps de réponse unitaire** | Identique sur une requête isolée | Identique sur une requête isolée *(ne rend pas la base de données ou le CPU plus rapides)* |
+| **Risque principal** | Saturation du pool de threads si des appels externes bloquent sans *timeout* | Blocage accidentel de la boucle d'événements par une opération synchrone |
+
+:::note[Repères dans d'autres langages]
+- **JavaScript / Node.js :** modèle asynchrone non bloquant natif (boucle d'événements mono-thread). La syntaxe `async`/`await` garde le code simple à écrire, mais un calcul CPU lourd bloque l'ensemble du serveur.
+- **Python :** les deux modèles coexistent — synchrone multi-processus sur les frameworks historiques (**Django**, **Flask**), ou boucle d'événements non bloquante avec `async`/`await` sur les frameworks plus récents (**FastAPI**, mode asynchrone de Django), à condition d'utiliser des bibliothèques compatibles `async`.
+- **PHP *(modèle classique)* :** synchrone avec **un processus par requête**. Contrairement à Java où l'application reste chargée en RAM d'une requête à l'autre, PHP repart d'une ardoise vierge à chaque appel et libère toutes les variables en mémoire dès la réponse envoyée (aucun risque de fuite d'état en RAM entre deux utilisateurs).
+:::
+
+## Fonctionnement concret avec Spring MVC et Tomcat
+
+Par défaut, une API créée avec **Spring Web (`spring-boot-starter-webmvc`)** repose sur le modèle **synchrone (un thread par requête)**, exécuté par le serveur **Tomcat** embarqué. Chaque requête HTTP traverse successivement les étapes suivantes sur **un même thread dédié** :
+
+<Steps>
+
+1. **Réception par Tomcat (pool de threads)**
+
+   Tomcat pioche un thread libre dans son pool (`server.tomcat.threads.max`, **200 par défaut**). Si les 200 threads sont déjà occupés, la connexion patiente dans la file d'attente (`server.tomcat.accept-count`, **100 par défaut**).
+
+2. **Chaîne de filtres Servlet**
+
+   La requête passe par les filtres transversaux (journalisation, compression, CORS, chaîne de filtres **Spring Security** pour l'authentification et les autorisations).
+
+3. **Routage par le `DispatcherServlet` (Spring MVC)**
+
+   Spring MVC identifie la méthode de contrôleur correspondant à l'URL et au verbe HTTP, puis désérialise le corps JSON en objet Java.
+
+4. **Traitement applicatif (`@RestController` → `@Service` → `@Repository`)**
+
+   Le même thread exécute le contrôleur, la logique métier et les appels bloquants vers la base de données (JDBC / JPA) ou vers des API externes.
+
+5. **Sérialisation de la réponse et libération du thread**
+
+   Le résultat est sérialisé en JSON, écrit dans la réponse HTTP par Tomcat, puis le thread retourne immédiatement dans le pool pour traiter une autre requête.
+
+</Steps>
+
+### Conséquences concrètes sur votre code
+
+- **Composants sans état (*stateless*) et *thread-safety* :** un `@RestController` ou un `@Service` est un **Singleton** unique partagé par les 200 threads simultanément. Ne stockez **jamais** d'attribut mutable lié à une requête dans un champ de classe (deux utilisateurs simultanés s'écraseraient leurs données) ; utilisez uniquement des variables locales aux méthodes.
+- **Timeouts indispensables sur les appels externes :** si une API distante met 60 secondes à répondre — ou ne répond jamais —, un thread Tomcat reste mobilisé pendant toute l'attente. Avec 200 appels simultanés de ce type, **toute votre API se fige**. Configurez toujours des *timeouts* explicites sur vos clients HTTP *(voir [Consommation d'une API REST](/formation-api-rest/api-rest/consommation-api-rest/))*.
+- **Asynchronisme ciblé sans changer de stack :** même dans une application Spring MVC synchrone, vous pouvez ponctuellement :
+  - paralléliser plusieurs appels réseau indépendants via `CompletableFuture` sur `applicationTaskExecutor` *(voir [Consommation d'une API REST](/formation-api-rest/api-rest/consommation-api-rest/))*,
+  - libérer le thread Tomcat lors d'un export long en flux via `StreamingResponseBody` *(voir [Streaming de gros volumes](/formation-api-rest/acces-donnees/streaming/))*.
+
+## L'évolution moderne : les threads virtuels (Java 21+)
+
+Historiquement, en Java / Spring, obtenir une très forte concurrence sur des traitements riches en attentes réseau obligeait à basculer de **Spring MVC (Tomcat)** vers **Spring WebFlux (Netty / Reactor)** — un modèle réactif non bloquant plus complexe à maintenir et incompatible avec JDBC et JPA standard.
+
+Depuis **Java 21**, les **threads virtuels** (*Virtual Threads*) changent l'arbitrage :
+
+- Un thread virtuel est géré par la JVM (et non directement par le système d'exploitation) avec un coût mémoire très faible (quelques kilo-octets au lieu d'environ 1 Mo) : on peut en créer des dizaines de milliers.
+- Lorsqu'un thread virtuel attend une entrée/sortie bloquante (requête JDBC, appel `RestClient`), la JVM le suspend automatiquement et libère le thread OS sous-jacent pour exécuter un autre thread virtuel.
+- Vous conservez ainsi un **code synchrone simple, lisible et débogable** (Spring MVC + JDBC/JPA) tout en levant la limite historique du pool de threads OS — ce qui couvre aujourd'hui aussi bien la majorité des API métier que de nombreuses passerelles HTTP (*gateways* en mode MVC).
+
+Dans Spring Boot, l'activation se fait par une seule propriété dans `application.properties` :
+
+```properties title="src/main/resources/application.properties"
+spring.threads.virtual.enabled=true
+```
+
+:::note[Attention au vrai goulot d'étranglement : la base de données]
+Activer les threads virtuels supprime la limite des 200 threads Tomcat, mais ne multiplie pas la capacité de la base de données : le **pool de connexions SQL** (HikariCP, 10 connexions par défaut) reste volontairement borné. Les threads virtuels apportent surtout un gain notable lorsque l'API passe beaucoup de temps à attendre des **services externes** (HTTP, stockage objet…) plutôt que des requêtes SQL rapides.
+:::
+
+## Quand le modèle non bloquant garde-t-il un intérêt ?
+
+Avec les threads virtuels, le simple fait de traiter beaucoup de requêtes HTTP « classiques » en parallèle **ne suffit plus** à justifier la complexité du modèle réactif.
+
+Le modèle non bloquant (Spring WebFlux / Netty) reste surtout utile dans des cas très ciblés orientés **temps réel et flux continus** :
+
+- **Connexions ouvertes en permanence à très grande échelle :** messagerie instantanée, notifications en direct ou tableaux de bord temps réel (WebSockets, flux d'événements) où des dizaines de milliers d'utilisateurs restent connectés en continu — ne pas immobiliser de thread par connexion réduit encore la mémoire consommée.
+- **Flux continus à débit maîtrisé :** lorsque le serveur produit un flux d'événements continu qu'il faut adapter au rythme de chaque client pour éviter de le saturer.
+
+### En résumé : que choisir ?
+
+- **Spring MVC + Tomcat (par défaut — grande majorité des API REST métier) :** code simple, traces d'erreur claires, compatibilité totale avec JPA, JDBC et l'écosystème Java. Pour absorber beaucoup d'appels réseau lents en parallèle (y compris sur une passerelle HTTP classique), les **threads virtuels** (`spring.threads.virtual.enabled=true`) constituent aujourd'hui le premier levier.
+- **Modèle réactif non bloquant (Spring WebFlux + Netty) :** réservé aux applications centrées sur du temps réel massif ou des flux continus à très grande échelle (et à condition d'avoir toute la chaîne non bloquante).
