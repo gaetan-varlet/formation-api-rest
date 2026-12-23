@@ -41,7 +41,25 @@ Ce dépôt est un **support de formation statique**, pas un portail sur mesure c
 
 ---
 
-## 4. Icônes et rédaction homogène
+## 4. Pédagogie, rédaction homogène et icônes
+
+### Pédagogie : le principe avant l'outil
+
+Avant de présenter une solution Java / Spring Boot (annotation, bibliothèque, configuration), poser le problème d'ingénierie et le principe agnostique qui la justifient, afin que le lecteur puisse transposer la démarche s'il change de langage ou de framework.
+
+- **Séparation principe / implémentation :** ouvrir directement sur le problème universel et ses invariants, puis faire la transition vers l'implémentation Java / Spring Boot. Les premières lignes d'une page (ou d'une section introduisant un nouvel arbitrage) doivent rester exactes si l'on remplace Spring Boot par un autre framework ou langage (aucun nom de classe, d'annotation ou de plugin spécifique avant la transition).
+- **Titres porteurs du principe :**
+  - dans le corps des pages (`##` / `###`), nommer l'intention ou le mécanisme plutôt que le seul outil (ex. *« Corriger en local, vérifier en CI »* plutôt que *« Utilisation de Spotless »*) ;
+  - pour le `title` de page (sidebar et recherche Pagefind), conserver le format `Principe (Outil)` lorsqu'il facilite la recherche directe d'une fiche ;
+  - lors de tout renommage d'un titre `##` / `###`, vérifier et mettre à jour les éventuels liens internes pointant vers son ancre (`#...`).
+- **Pas de modèle mécanique :** ne pas ajouter de titre *« Intention »* ni d'encadré `:::note` systématique ; intégrer le principe dans un paragraphe d'ouverture direct (3 à 5 lignes max).
+- **Neutralité sur les outils :**
+  - dans l'exposé du principe, ne citer **aucun outil tiers concurrent** d'autres écosystèmes ; s'appuyer uniquement sur des standards/protocoles consensuels (HTTP, SQL, Git, OIDC/OAuth2, OpenAPI, ISO 8601 / UTC…) ou des catégories génériques (*formateur automatique*, *parseur CSV*, *pool de connexions*, *serveur de bouchon HTTP*) ;
+  - dans l'implémentation Java / Spring Boot, lorsqu'une bibliothèque n'est pas un standard incontesté (ex. CSV, PDF/Excel, formatage, génération de mappers, BDD/Gherkin, proxy JDBC…), la présenter explicitement comme **l'implémentation retenue ici**, sans la faire passer pour le seul choix valable.
+- **Granularité :**
+  - **Niveau page :** pour toute fiche centrée sur une solution technique ou une bibliothèque ; inutile sur les pages purement conceptuelles (`architecture`, `protocole-http`, `strategie-tests`…) ou purement mécaniques (`hello-world`, configuration CI pure).
+  - **Niveau section (`##`) :** uniquement lorsqu'une section introduit un nouvel arbitrage d'architecture ou de conception (ex. timeouts, batching, gestion des erreurs, stratégie de cache, mode d'exécution de tests).
+  - **Niveau chapitre :** ne pas créer de pages d'index artificielles si le besoin est déjà couvert par la première page du chapitre.
 
 ### Icônes SVG (`TechIcon` / `Card`)
 
@@ -86,8 +104,9 @@ Ce dépôt est un **support de formation statique**, pas un portail sur mesure c
 ## 7. Vérifications avant livraison
 
 1. Vérifier qu'aucun dossier ne contient à la fois `page.md` et `page.mdx`.
-2. Exécuter `pnpm build` dans le répertoire du dépôt et vérifier que toutes les pages compilent sans erreur.
-3. En cas d'ajout ou de modification d'icônes, vérifier dans le HTML généré sous `dist/` que les icônes sont bien rendues en `<svg>` (`card-tech-icon` / `tech-icon-inline`).
+2. En cas de renommage d'un titre `##` / `###`, vérifier qu'aucun lien interne vers une ancre (`#...`) n'a été cassé.
+3. Exécuter `pnpm build` dans le répertoire du dépôt et vérifier que toutes les pages compilent sans erreur.
+4. En cas d'ajout ou de modification d'icônes, vérifier dans le HTML généré sous `dist/` que les icônes sont bien rendues en `<svg>` (`card-tech-icon` / `tech-icon-inline`).
 
 ---
 
