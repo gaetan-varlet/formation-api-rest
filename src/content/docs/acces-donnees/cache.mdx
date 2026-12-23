@@ -4,7 +4,9 @@ title: "Cache applicatif (Spring Cache)"
 
 import { Steps } from '@astrojs/starlight/components';
 
-Le cache applicatif permet d'éviter de répéter des traitements ou des requêtes coûteuses en mémorisant le résultat d'un appel selon ses paramètres. Contrairement au **cache L1 Hibernate** *(automatique et limité à une seule transaction)*, le cache Spring (`@Cacheable`) est **partagé entre les requêtes HTTP**.
+Le cache applicatif permet d'éviter de répéter des traitements ou des requêtes coûteuses en mémorisant le résultat d'un appel selon ses paramètres, afin de le partager entre plusieurs requêtes HTTP.
+
+Avec Spring Cache (`@Cacheable`), ce mécanisme se distingue du **cache L1 Hibernate** *(automatique et limité à une seule transaction)* puisqu'il vit au niveau de l'application entre les requêtes.
 
 ## Quand utiliser un cache (et ses limites)
 
@@ -22,11 +24,11 @@ La gestion de l'invalidation d'un cache devient complexe dès que les données �
 - **Intervention manuelle en base :** un script SQL exécuté directement sur la base rend les données en cache obsolètes jusqu'à leur expiration.
 :::
 
-## Cache local (Caffeine) vs cache distribué (Redis)
+## Cache local vs cache distribué
 
-Sans fournisseur dédié, Spring Boot utilise par défaut une simple `ConcurrentHashMap` en mémoire — utile pour un prototype, mais **à proscrire en production** car elle n'a ni expiration (*TTL*) ni limite de taille (risque d'`OutOfMemoryError`).
+En production, un cache doit impérativement définir une **taille maximale** (éviction) et une **durée de vie (*TTL*)** pour éviter de saturer la mémoire ou de servir des données obsolètes indéfiniment. Deux architectures s'opposent ensuite : un **cache local en mémoire** (latence quasi nulle, zéro infrastructure, mais propre à chaque instance) ou un **cache distribué externe** (partagé entre toutes les instances, au prix d'un appel réseau et d'une brique d'infrastructure à opérer).
 
-En pratique, le choix se fait entre un **cache local** (**Caffeine**) et un **cache distribué** (**Redis / Valkey**) selon l'architecture et les limites ci-dessus :
+Avec Spring Boot, sans fournisseur dédié, le défaut est une simple `ConcurrentHashMap` en mémoire — utile pour un prototype, mais **à proscrire en production** car elle n'a ni expiration (*TTL*) ni limite de taille (risque d'`OutOfMemoryError`). En pratique, le choix se fait entre **Caffeine** (implémentation de cache local retenue ici) et un cache distribué comme **Redis / Valkey** :
 
 | Critère | `ConcurrentHashMap` *(défaut)* | **Caffeine** *(cache local)* | **Redis / Valkey** *(cache distribué)* |
 | :--- | :--- | :--- | :--- |

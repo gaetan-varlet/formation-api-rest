@@ -2,6 +2,8 @@
 title: "Stratégies d'extraction et gros volumes"
 ---
 
+Charger une grande table entière en mémoire avant de la renvoyer provoque une consommation RAM proportionnelle au volume (`O(N)`) et un risque de saturation mémoire. La stratégie d'extraction doit donc s'adapter au cas d'usage : **pagination par curseur** pour parcourir des résultats à l'écran, ou **traitement en flux continu (`O(1)`)** — lecture par curseur en base, transfert par lots et écriture bufferisée — pour un export massif.
+
 ## 1. Matrice comparative des approches d'extraction
 
 | Approche | RAM | Débit | Usage cible |
@@ -18,16 +20,16 @@ La session Hibernate garde chaque entité en mémoire (cache L1). Pour streamer 
 
 ## 2. Les 3 règles critiques d'infrastructure
 
-1. **`@Transactional(readOnly = true)` obligatoire (JPA & JDBC) :**
-   - Sans transaction active, PostgreSQL est en `autoCommit = true`.
+1. **Garder une transaction active pour maintenir le curseur ouvert (`@Transactional(readOnly = true)`) :**
+   - Sans transaction active, PostgreSQL passe en `autoCommit = true`.
    - Dans ce mode, le driver PostgreSQL **ignore totalement le streaming** et charge tout en RAM JVM.
-2. **Dimensionner le `fetchSize` (1 000 à 2 000) :**
-   - Compromis optimal latence/débit. Au-delà, gain marginal (< 3 %) et surcoût mémoire inutile.
-3. **Tampon Jackson et gestion du `flush()` :**
-   - `writer.write()` sérialise dans un buffer mémoire local (~8 Ko), pas directement sur la carte réseau.
+2. **Lire les résultats par paquets (`fetchSize` de 1 000 à 2 000) :**
+   - Compromis optimal latence/débit pour éviter autant les allers-retours ligne à ligne que le chargement massif. Au-delà, gain marginal (< 3 %) et surcoût mémoire inutile.
+3. **Bufferiser l'écriture vers le flux HTTP (tampon Jackson et `flush()`) :**
+   - `writer.write()` sérialise dans un buffer mémoire local (~8 Ko) plutôt que directement sur la carte réseau.
    - **Ne jamais flusher dans la boucle :** un `flush()` unitaire forcerait l'envoi de micro-paquets TCP. On flushe **une seule fois** à la fin.
 
-## 3. L'alternative haute performance : JDBC Stream
+## 3. Débit maximal hors ORM : streaming en SQL direct (`JdbcClient`)
 
 Accès direct via `jdbcClient`, **100 % indépendant de JPA/Hibernate** :
 

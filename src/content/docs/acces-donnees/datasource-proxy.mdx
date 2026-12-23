@@ -4,9 +4,9 @@ title: "Logger les requêtes SQL (datasource-proxy)"
 
 import { Steps } from '@astrojs/starlight/components';
 
-La bibliothèque `net.ttddyy:datasource-proxy` permet d'intercepter **toutes** les requêtes SQL exécutées par l'application (JPA/Hibernate, `JdbcClient`, `JdbcTemplate`, JDBC direct…) afin de journaliser la requête, les paramètres bindés, la durée d'exécution et les requêtes lentes.
+Lorsqu'une application passe par un ORM, les requêtes SQL réellement envoyées à la base restent masquées — ce qui complique la détection des requêtes redondantes (*N+1*), la vérification du *batching* ou le repérage des requêtes lentes. Placer un **proxy d'interception autour de la source de données** permet d'observer **toutes** les requêtes avec leurs paramètres réels et leur durée d'exécution, tout en adaptant la verbosité à chaque environnement (complet en local, coupé en CI, requêtes lentes uniquement en production).
 
-Il s'agit d'une bibliothèque **JDBC pure**, sans dépendance à Spring Boot : elle n'impose ni de modifier le driver ou l'URL JDBC (contrairement à `p6spy`, qui n'est plus maintenu activement), ni de dépendre d'un starter tiers couplé aux API internes de Spring Boot. Elle ne bloque donc jamais une montée de version Spring Boot.
+Dans ce support Java, la bibliothèque retenue est **`net.ttddyy:datasource-proxy`** — une implémentation **JDBC pure**, sans dépendance à Spring Boot : elle n'impose ni de modifier le driver ou l'URL JDBC (contrairement à `p6spy`, qui n'est plus maintenu activement), ni de dépendre d'un starter tiers couplé aux API internes de Spring Boot. Elle ne bloque donc jamais une montée de version Spring Boot.
 
 ## Mise en place
 

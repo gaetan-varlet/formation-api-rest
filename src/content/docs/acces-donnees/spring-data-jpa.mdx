@@ -5,6 +5,8 @@ title: "Spring Data JPA : requêtes et optimisation"
 import { Steps } from '@astrojs/starlight/components';
 import TechIcon from '../../../components/TechIcon.astro';
 
+Un ORM accélère fortement le développement des opérations courantes, mais son abstraction masque les allers-retours SQL et la mémoire retenue pendant la transaction. Maîtriser l'accès aux données consiste à choisir le bon niveau d'abstraction selon le besoin (CRUD simple, lecture ciblée, requête dynamique ou écriture directe) tout en gardant le contrôle du nombre de requêtes émises et de l'empreinte mémoire.
+
 ## Méthodes fournies nativement par `JpaRepository`
 
 :::note[Prérequis]
@@ -81,9 +83,11 @@ Dès que les méthodes natives de `JpaRepository` ne suffisent plus (filtres mé
 
 *(Pour les traitements massifs ou le SQL direct hors ORM, voir [SQL direct avec JDBC & Batching](/formation-api-rest/acces-donnees/jdbc-et-batching/).)*
 
-## Spring Data Query Methods
+## Requêtes dérivées du nom de méthode (*Query Methods*)
 
-Spring Data analyse le **nom de la méthode** dans l'interface et génère automatiquement la requête au démarrage :
+Pour des filtres simples sur quelques attributs, générer la requête à partir d'une signature explicite évite le SQL répétitif et garantit un contrôle dès le démarrage.
+
+Avec Spring Data, le **nom de la méthode** dans l'interface est analysé pour générer automatiquement la requête :
 
 ```java title="VinRepository.java"
 public interface VinRepository extends JpaRepository<Vin, Long> {
@@ -103,6 +107,8 @@ public interface VinRepository extends JpaRepository<Vin, Long> {
 - **Documentation officielle des mots-clés :** [Spring Data JPA Query Methods](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html)
 
 ## Optimisation des relations : le problème du N+1 SELECT
+
+Lorsqu'on charge une liste de *N* objets puis qu'on accède à une relation associée (région, producteur…) élément par élément, un ORM peut exécuter **1 requête** pour la liste principale suivie de ***N* requêtes supplémentaires** — soit `1 + N` allers-retours réseau qui dégradent fortement les performances. Pour l'éviter, on ne charge pas les relations inutiles par défaut et on rapatrie en une seule jointure (ou par lots) celles dont le traitement a réellement besoin.
 
 En JPA, le mode de chargement par défaut dépend de la cardinalité :
 - **Collections (`@OneToMany`, `@ManyToMany`) :** `FetchType.LAZY` par défaut (chargées à la demande).
@@ -295,7 +301,7 @@ public class VinService {
     1. **Si vous réutilisez ensuite une variable Java chargée avant :** le `clear()` **détache** toutes les entités qui étaient en mémoire. Accéder ensuite à une relation `LAZY` sur cette variable lèvera une `LazyInitializationException`, et modifier un champ dessus ne sera plus sauvegardé au `COMMIT` (il faut la recharger via `findById` si vous en avez encore besoin).
     2. **Dans une boucle :** à chaque itération, `flushAutomatically` force Hibernate à scanner tout le cache L1 (*dirty-checking*) et à envoyer les écritures en attente immédiatement (cassant le batching Hibernate s'il est activé), tandis que `clearAutomatically` vide le cache L1 — obligeant Hibernate à refaire des `SELECT` au tour suivant dès qu'il a besoin des mêmes entités de référence *(dans ce cas, préférez une unique requête `WHERE id IN (:ids)` ou du batch JDBC)*.
 
-## Le Repository Personnalisé (*Custom*)
+## Requêtes dynamiques à critères optionnels (*Repository Custom*)
 
 Indispensable quand la requête doit être construite **dynamiquement** avec des filtres optionnels reçus à l'exécution :
 
@@ -377,15 +383,15 @@ Indispensable quand la requête doit être construite **dynamiquement** avec des
 
 </Steps>
 
-## Au-delà du Repo Custom : Spring Data Specifications
+## Filtres dynamiques combinables (*Specifications*)
 
-Pour les écrans de recherche complexes (nombreux filtres optionnels combinables) :
+Pour les écrans de recherche riches (nombreux filtres optionnels combinables, là où un *Repository Custom* deviendrait verbeux à maintenir) :
 
 - <TechIcon name="lucide:target" /> **Principe :** le Repository étend l'interface standard `JpaSpecificationExecutor<Vin>`.
 - <TechIcon name="lucide:puzzle" /> **Fonctionnement :** découpe chaque filtre dans une fonction réutilisable (`Specification<T>`), puis les assemble dynamiquement à la volée avec `.and()` et `.or()`.
 - <TechIcon name="lucide:sparkles" /> **Atouts majeurs :**
   - standard officiel Spring Data basé sur la Criteria API de Jakarta ;
-  - gestion native et automatique de la pagination (`Pageable` + calcul du `COUNT`).
+  - pagination native en une ligne (`findAll(spec, pageable)`) qui génère automatiquement la requête `COUNT` associée — contrairement à un *Repository Custom* où il faut maintenir deux requêtes (`SELECT` et `COUNT`) avec les mêmes `if`.
 - <TechIcon name="warning" /> **Pourquoi pas Querydsl ?** Bibliothèque peu maintenue sous Jakarta EE / Spring Boot 3+ ; `Specifications` est le standard intégré sans dépendance ni plugin externe.
 
 Voir la [documentation Spring Data Specifications](https://docs.spring.io/spring-data/jpa/reference/jpa/specifications.html).

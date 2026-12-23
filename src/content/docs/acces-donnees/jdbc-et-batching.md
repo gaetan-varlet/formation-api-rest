@@ -2,7 +2,9 @@
 title: "SQL direct avec JDBC & Batching"
 ---
 
-## L'overhead Hibernate : que gagne-t-on hors ORM ?
+Un ORM simplifie les opérations CRUD courantes, mais entraîne un coût en mémoire (suivi d'état des entités) et en nombre d'allers-retours réseau. Lorsque le volume de lignes ou le débit deviennent critiques — notamment lors d'imports ou de mises à jour massives —, contourner l'ORM pour exécuter du **SQL direct** et regrouper les instructions par lots (**batching**) apporte un gain décisif.
+
+## ORM vs SQL direct : le compromis performance / productivité
 
 | Dimension | Spring Data JPA / Hibernate | `JdbcClient` / `JdbcTemplate` |
 | :--- | :--- | :--- |
@@ -12,7 +14,7 @@ title: "SQL direct avec JDBC & Batching"
 
 - **Le compromis :** débit maximal et contrôle SQL total vs automatisation de l'ORM (relations, *dirty-checking*, portabilité).
 
-## L'alternative moderne : `JdbcClient`
+## Exécuter du SQL direct simplement (`JdbcClient`)
 
 Introduit dans **Spring 6.1** (novembre 2023), `JdbcClient` unifie les templates historiques via une API fluide nativement compatible avec les **Records**.
 
