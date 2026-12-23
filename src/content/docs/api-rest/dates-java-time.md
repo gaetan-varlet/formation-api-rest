@@ -2,17 +2,17 @@
 title: "Gestion des dates et du temps (java.time)"
 ---
 
-Choisir le bon type `java.time` entre Java, JSON et SQL, et centraliser l'horloge avec `Clock`
+Manipuler des dates dans une API REST est une source fréquente de bugs subtils : décalage d'un jour dans un autre fuseau, changements d'heure été/hiver ou écarts entre poste local et serveur en UTC. Pour les éviter entre la base de données, le contrat JSON (ISO-8601) et le client, il faut choisir une représentation adaptée à chaque besoin (une date sans heure, un instant précis, une durée…) et ne pas dépendre implicitement de l'horloge ou du fuseau de la machine.
 
 ## Quelques repères : UTC, décalage et fuseau horaire
 
-Avant de choisir un type Java, trois notions suffisent à comprendre les classes de `java.time` :
+Trois notions fondamentales suffisent à lever la plupart des ambiguïtés liées aux dates dans un système distribué :
 
 - **UTC (*Coordinated Universal Time*) :** l'heure de référence mondiale, continue et **sans changement d'heure** (notée `Z` en ISO-8601). **GMT** (*Greenwich Mean Time*) désigne dans la pratique le même méridien (`UTC+0`), mais UTC est le standard technique utilisé en informatique.
 - **Décalage horaire (*offset*, ex. `+01:00`, `+02:00`) :** la différence entre une heure locale et UTC **à un instant précis**. Il ne dit pas où l'on se trouve ni quand l'heure changera.
 - **Fuseau horaire (*time zone*, ex. `Europe/Paris`) :** une zone géographique qui définit **quel décalage s'applique à chaque date** *(pour `Europe/Paris` : `+01:00` en hiver, `+02:00` en été)*. C'est ce changement de décalage qui crée deux cas particuliers par an : fin mars le créneau `02:00–03:00` n'existe pas, et fin octobre il se produit deux fois (`02:30` en `+02:00`, puis `02:30` en `+01:00`).
 
-## Comprendre les 5 types `java.time`
+## Distinguer les 5 représentations temporelles (`java.time`)
 
 Depuis Java 8, le package **`java.time`** fournit des types immuables et explicites qui remplacent `java.util.Date` et `Calendar`. Le choix du type détermine quelles informations l'objet porte en mémoire, son format JSON et la colonne SQL associée.
 
@@ -85,10 +85,12 @@ Seul `ZonedDateTime` fait cette différence lors d'un changement d'heure : sur `
 
 ### Mesurer le temps d'exécution d'un traitement
 
-Pour chronométrer la durée d'un appel ou d'une méthode (ex. pour un log), évitez `System.currentTimeMillis()` ainsi que `Instant.now()` / `Clock`, et utilisez **`System.nanoTime()`** :
+Pour chronométrer la durée d'un appel ou d'une méthode (ex. pour un log), il faut distinguer deux sources de temps :
 
-- **Horloge murale** *(l'heure officielle affichée par le système, comme une horloge accrochée au mur)* : c'est ce que lisent `System.currentTimeMillis()` et `Instant.now()`. Comme un serveur remet régulièrement son horloge à l'heure automatiquement (via **NTP**, *Network Time Protocol*), l'heure peut faire un léger saut en avant ou en arrière en plein traitement — ce qui peut fausser la durée calculée, voire produire un résultat **négatif**.
-- **Horloge monotone** *(un compteur interne qui ne peut qu'avancer et ne recule jamais, comme un chronomètre de sport)* : c'est ce qu'utilise `System.nanoTime()`. Sa valeur brute n'a aucun lien avec une date ou une heure ; elle sert uniquement à calculer la différence entre un début et une fin :
+- **Horloge murale** *(l'heure officielle affichée par le système, comme une horloge accrochée au mur)* : un serveur la remet régulièrement à l'heure automatiquement (via **NTP**, *Network Time Protocol*), si bien qu'elle peut faire un léger saut en avant ou en arrière en plein traitement — ce qui fausse la durée calculée, voire produit un résultat **négatif**.
+- **Horloge monotone** *(un compteur interne qui ne peut qu'avancer et ne recule jamais, comme un chronomètre de sport)* : sa valeur brute n'a aucun lien avec une date ou une heure ; elle sert uniquement à calculer la différence entre un début et une fin.
+
+En Java, utilisez donc **`System.nanoTime()`** (horloge monotone) et évitez `System.currentTimeMillis()`, `Instant.now()` ou `Clock` (horloge murale) :
 
 ```java
 long debut = System.nanoTime();

@@ -4,14 +4,13 @@ title: "Consommation d'une API REST"
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Au-delà des tests manuels via navigateur, Insomnia, Swagger ou `curl` (vus dans [Le protocole HTTP](/formation-api-rest/fondamentaux/protocole-http/#tester-des-requêtes-http-en-pratique)), une application consomme généralement une API REST directement par code :
+Au-delà des tests manuels via navigateur, client HTTP graphique ou `curl` (vus dans [Le protocole HTTP](/formation-api-rest/fondamentaux/protocole-http/#tester-des-requêtes-http-en-pratique)), une application consomme souvent d'autres API HTTP directement par code. Pour rester fiable, un client HTTP doit **borner les temps d'attente réseau (*timeouts*)**, **distinguer les erreurs applicatives HTTP (`4xx`/`5xx`) des pannes de transport**, **paralléliser les appels indépendants** pour réduire la latence et éviter d'accumuler des dépendances tierces inutiles.
 
-- **Côté front-end (JavaScript) :** **`Fetch`** *(standard actuel, natif dans les navigateurs et Node.js)*, **`Axios`** *(bibliothèque très répandue)*, ou historiquement `XMLHttpRequest` / `jQuery`.
-- **Côté back-end (Java, détaillé ci-dessous) :**
-  1. **Avec Spring Boot (recommandé)** : **`RestClient`** — gère automatiquement la sérialisation/désérialisation JSON, les en-têtes et la gestion d'erreurs.
-  2. **En Java standard sans framework (depuis Java 11)** : `java.net.http.HttpClient` (synchrone et asynchrone, support HTTP/2).
-  3. **Autres bibliothèques tierces (à éviter)** : OkHTTP, Jersey Client… *(ajoutent des dépendances à maintenir, exposent à des CVE supplémentaires et n'apportent rien face à `RestClient` ou `HttpClient` du JDK)*.
-  4. **Approche historique (legacy, à éviter en neuf)** : `HttpURLConnection` avec `InputStream`, **Jackson** (JSON) et **JAXB** (XML).
+Côté back-end Java, trois approches sont présentées ci-dessous *(les API natives rendant superflues les bibliothèques HTTP tierces qui ajoutent des dépendances à maintenir et une surface de CVE)* :
+
+1. **Avec Spring Boot (recommandé)** : **`RestClient`** — gère automatiquement la sérialisation/désérialisation JSON, les en-têtes et la gestion d'erreurs.
+2. **En Java standard sans framework (depuis Java 11)** : `java.net.http.HttpClient` (synchrone et asynchrone, support HTTP/2).
+3. **Approche historique (*legacy*, à éviter en neuf)** : `HttpURLConnection` avec `InputStream`, **Jackson** (JSON) et **JAXB** (XML).
 
 :::tip[Pourquoi privilégier RestClient dans ce cours ?]
 Dans une application Spring Boot, `RestClient` remplace avantageusement `HttpClient` et les appels manuels à `JsonMapper` : le code est beaucoup plus concis, lisible et s'intègre directement avec l'injection de dépendances Spring.
@@ -197,17 +196,14 @@ public class PersonApiClient {
 
 ### Configuration des timeouts
 
-Par défaut, `RestClient` n'impose aucun `read-timeout` : si un service externe accepte la connexion mais ne répond jamais, le thread Tomcat reste bloqué indéfiniment (jusqu'à saturation du serveur). Définissez donc systématiquement des timeouts explicites.
+Sans limite d'attente explicite, un service distant lent ou figé mobilise un thread du serveur jusqu'à saturation *(voir [Modèle d'exécution HTTP](/formation-api-rest/spring-boot/modele-execution-http/))*. Deux délais distincts doivent toujours être bornés : le **`connect-timeout`** (établissement de la connexion TCP, *fail-fast* si l'hôte est injoignable) et le **`read-timeout`** (attente maximale de la réponse HTTP).
 
-**Cas général (recommandé) :** configurez les timeouts globalement dans `application.properties` :
+Par défaut, `RestClient` n'impose aucun `read-timeout`. **Cas général (recommandé) :** configurez les timeouts globalement dans `application.properties` :
 
 ```properties title="application.properties"
 spring.http.clients.connect-timeout=5s
 spring.http.clients.read-timeout=10s
 ```
-
-- **`connect-timeout`** : délai maximal pour établir la connexion TCP (*fail-fast* si le serveur est injoignable ou bloqué par un pare-feu).
-- **`read-timeout`** : délai maximal d'attente de la réponse HTTP.
 
 **Cas particulier (un seul client plus lent, ex. 30 s) :** surchargez la `ClientHttpRequestFactory` uniquement sur ce `RestClient` — construite **une seule fois** dans le constructeur du `@Service` ou dans un `@Bean RestClient` *(jamais dans la méthode appelée à chaque requête)* :
 
@@ -275,7 +271,9 @@ Person personBasic = restClient.get()
 
 ### Appels en parallèle (`CompletableFuture`)
 
-`RestClient` est **purement synchrone** (il ne propose pas de méthode `.sendAsync(...)` comme `HttpClient`). Dans une application **Spring MVC**, inutile d'ajouter **`WebClient`** (`spring-boot-starter-webflux`, qui embarque Netty/Reactor et augmente la surface de CVE) juste pour faire des appels asynchrones : pour paralléliser plusieurs requêtes, il suffit d'utiliser **`CompletableFuture.supplyAsync(...)`** avec le `TaskExecutor` déjà fourni par Spring Boot (`applicationTaskExecutor`).
+Exécuter séquentiellement plusieurs appels réseau indépendants additionne leurs durées (**somme**). Les lancer en parallèle ramène le temps d'attente total à celui de l'appel le plus lent (**maximum**).
+
+En Spring Boot, `RestClient` est **purement synchrone** (il ne propose pas de méthode `.sendAsync(...)` comme `HttpClient`). Dans une application **Spring MVC**, inutile d'ajouter **`WebClient`** (`spring-boot-starter-webflux`, qui embarque Netty/Reactor et augmente la surface de CVE) juste pour faire des appels asynchrones : pour paralléliser plusieurs requêtes, il suffit d'utiliser **`CompletableFuture.supplyAsync(...)`** avec le `TaskExecutor` déjà fourni par Spring Boot (`applicationTaskExecutor`).
 
 ```java title="PersonApiClient.java"
 @Service
@@ -313,9 +311,9 @@ public class PersonApiClient {
 
 ### Gestion des erreurs et exceptions
 
-Contrairement à `HttpClient` du JDK (`IOException`, `InterruptedException`), **`RestClient` ne lève aucune exception vérifiée** (*checked*) : toutes ses exceptions héritent de `RestClientException` (`RuntimeException`).
+Un appel HTTP aboutit toujours à l'une de ces **trois issues** : une réponse de succès (`2xx`), une réponse HTTP en erreur (`4xx` / `5xx`) à analyser ou traduire, ou une absence totale de réponse (timeout, coupure réseau, échec DNS).
 
-On distingue **trois situations** lors d'un appel :
+Avec Spring, contrairement à `HttpClient` du JDK (`IOException`, `InterruptedException`), **`RestClient` ne lève aucune exception vérifiée** (*checked*) : toutes ses exceptions héritent de `RestClientException` (`RuntimeException`) :
 
 | Situation | Comportement de `RestClient` | Comment la traiter |
 | :--- | :--- | :--- |

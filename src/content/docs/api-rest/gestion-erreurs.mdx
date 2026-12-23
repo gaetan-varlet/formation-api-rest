@@ -4,11 +4,11 @@ title: "Gestion des erreurs avec exceptions et codes HTTP"
 
 import { Badge, Steps } from '@astrojs/starlight/components';
 
+En HTTP, renvoyer `200 OK` avec un corps vide ou `null` en cas d'erreur trompe le client et empêche tout traitement automatisé fiable. Une API REST doit traduire chaque cas d'échec en un **code de statut explicite** — distinguer une erreur client (`400 Bad Request`, `404 Not Found`…) d'une erreur serveur (`5xx`) — tout en **découplant la logique métier du protocole HTTP** : les services lèvent des erreurs métier dédiées, traduites ensuite en réponses HTTP à la frontière de l'API.
+
 ## Création des exceptions métier
 
-L'objectif est de renvoyer les codes HTTP adéquats (`404 Not Found`, `400 Bad Request`, etc.) lorsque le client fait une erreur, plutôt que de retourner `null` avec un `200 OK`.
-
-Créez un package **`exception`** contenant deux exceptions héritant de `RuntimeException` et annotées avec `@ResponseStatus` :
+Avec Spring MVC, une première approche simple consiste à créer un package **`exception`** contenant deux exceptions métier héritant de `RuntimeException` et annotées avec `@ResponseStatus` :
 
 ```java title="VinInconnuException.java"
 @ResponseStatus(HttpStatus.NOT_FOUND)

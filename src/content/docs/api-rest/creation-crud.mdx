@@ -4,11 +4,15 @@ title: "Création d'une API CRUD"
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
+Exposer une ressource en REST consiste à associer les quatre opérations de base (**CRUD** : *Create, Read, Update, Delete*) aux verbes HTTP standard (`POST`, `GET`, `PUT`, `DELETE`) et à des URI cohérentes. Pour rester maintenable et fiable en production, une API complète ces opérations par le filtrage via paramètres de requête, la séparation entre couche HTTP et logique métier, le bornage des collections (pagination et tri) et des codes de statut HTTP explicites.
+
 :::note[Point de départ : `VinController` (`GET /vins`)]
 Nous complétons ici le contrôleur `VinController` déjà mis en place avec `GET /vins` dans [Configuration de la BDD](/formation-api-rest/spring-boot/configuration-bdd/#tester-le-bon-fonctionnement-avec-un-premier-endpoint).
 :::
 
 ## Opérations CRUD par identifiant et création
+
+Sur une ressource identifiée par son URI (ici `/vins`), chaque opération suit une convention HTTP claire : `GET /{id}` pour la lecture unitaire, `POST` pour la création sans identifiant imposé, `PUT` pour la mise à jour d'une ressource existante et `DELETE /{id}` pour la suppression.
 
 *(Note : `@GetMapping`, `@PostMapping`, `@PutMapping` et `@DeleteMapping` sont des raccourcis de `@RequestMapping(method = ...)` détaillés dans la page [Annotations Spring Web & formats](/formation-api-rest/api-rest/annotations/).)*
 
@@ -88,7 +92,9 @@ Ici, retourner `null` renvoie un code HTTP `200 OK` avec un corps vide (et `dele
 
 ## Filtrage sur un attribut via paramètre de requête
 
-Spring Data JPA permet de déclarer des méthodes dont la requête SQL est générée automatiquement à partir du nom de la méthode ([liste des mots-clés Spring Data JPA](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html)) :
+En HTTP, les critères optionnels de recherche sur une collection passent par les **paramètres de requête** (*query parameters*, par exemple `?appellation=Margaux`) plutôt que par la multiplication des routes.
+
+Avec Spring Data JPA, vous pouvez déclarer des méthodes dont la requête SQL est générée automatiquement à partir du nom de la méthode ([liste des mots-clés Spring Data JPA](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html)) :
 
 ```java title="VinRepository.java"
 // Génère automatiquement : ... WHERE appellation = ?
@@ -110,9 +116,11 @@ public List<Vin> getAll(@RequestParam(required = false) String appellation) {
 - Tous les vins : [http://localhost:8080/vins](http://localhost:8080/vins)
 - Filtré sur Margaux : [http://localhost:8080/vins?appellation=Margaux](http://localhost:8080/vins?appellation=Margaux)
 
-## Refactoring : mise en place d'une couche `@Service`
+## Séparer la couche HTTP de la logique métier (couche Service)
 
-**Objectif :** supprimer le lien direct entre la couche `Controller` (HTTP) et la couche `Repository` (BDD). Toute la logique métier doit passer par la couche `Service`.
+Relier directement la couche HTTP (routes, JSON, statuts) à la couche d'accès aux données mélange des responsabilités distinctes et rend la logique métier difficile à tester ou à réutiliser depuis un autre point d'entrée (batch, tâche planifiée, autre endpoint). Introduire une **couche métier dédiée** isole clairement chaque rôle dans une architecture en 3 couches.
+
+Avec Spring, cette couche intermédiaire est matérialisée par un bean `@Service` :
 
 ![Passage d'une architecture à 2 couches vers 3 couches : Controller, Service et Repository](../../../assets/images/architecture-2-vers-3-couches.svg "Passage de 2 à 3 couches et responsabilités")
 
@@ -164,7 +172,9 @@ public class VinController {
 
 ## Pagination et tri (`Pageable`)
 
-Spring Data gère nativement la pagination et le tri via les paramètres de requête suivants :
+Renvoyer l'intégralité d'une table non bornée expose à des réponses lentes et à une saturation mémoire côté serveur comme côté client. La **pagination** et le **tri** permettent de borner chaque réponse via des paramètres de requête explicites (`page`, `size`, `sort`).
+
+Avec Spring Data, ces paramètres sont gérés nativement :
 
 - **`page`** : numéro de la page à récupérer (`0` par défaut).
 - **`size`** : nombre d'éléments par page (`20` par défaut).
@@ -198,9 +208,11 @@ L'annotation `@ParameterObject` (`org.springdoc.core.annotations.ParameterObject
 La route `/vins/pageable` sert uniquement ici à faire cohabiter les deux exemples (`List` et `Page`) dans le TP. En pratique sur une API REST, on ne crée pas un endpoint dédié `/pageable` : on expose directement **`GET /vins`**, qui retourne soit une liste (`List`), soit une page (`Page`) selon le besoin de volumétrie.
 :::
 
-## Renvoyer une `ResponseEntity`
+## Maîtriser le statut et les en-têtes HTTP (`ResponseEntity`)
 
-`ResponseEntity<T>` représente la réponse HTTP complète : code de statut, en-têtes et corps ([exemples sur Baeldung](https://www.baeldung.com/spring-response-entity)).
+Un corps JSON ne suffit pas à un contrat REST propre : le serveur doit aussi renvoyer le **code de statut HTTP** exact et les **en-têtes** attendus — par exemple `201 Created` accompagné de l'en-tête `Location` pointant vers la nouvelle ressource après un `POST`.
+
+Avec Spring MVC, `ResponseEntity<T>` représente la réponse HTTP complète : code de statut, en-têtes et corps ([exemples sur Baeldung](https://www.baeldung.com/spring-response-entity)).
 
 Par exemple, pour respecter les conventions REST lors d'une création (`POST`), on renvoie un code **`201 Created`** accompagné de l'en-tête **`Location`** pointant vers la ressource créée :
 

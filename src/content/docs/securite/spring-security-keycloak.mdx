@@ -126,7 +126,7 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
 
 :::note[À propos de `@ConditionalOnProperty` et de Swagger]
 - Si votre projet n'utilise **que** Keycloak, vous pouvez retirer l'annotation `@ConditionalOnProperty(...)` de `SecurityConfigurationKeycloakImpl` (sinon, pensez bien à définir `formationapirest.security=keycloak` dans `application.properties`, faute de quoi la classe ne sera pas chargée).
-- Pour activer le bouton **Authorize** dans Swagger UI avec Keycloak, complétez `OpenApiConfiguration` comme indiqué dans [Documenter son API avec Swagger](/formation-api-rest/api-rest/swagger/#intégrer-lauthentification-keycloak-oauth2).
+- Pour activer le bouton **Authorize** dans Swagger UI avec Keycloak, complétez `OpenApiConfiguration` comme indiqué dans [Documenter son API avec Swagger](/formation-api-rest/api-rest/swagger/#intégrer-lauthentification-oauth2--oidc-keycloak).
 :::
 
 ### Choisir la règle par défaut sur `anyRequest()`

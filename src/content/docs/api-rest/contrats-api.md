@@ -2,7 +2,9 @@
 title: "Contrats d’API : DTO et validation"
 ---
 
-## Masquer un champ sur l'entité : `@JsonIgnore`
+Ce qu'une API accepte ou renvoie en HTTP (son **contrat d'échange**) ne doit pas être confondu avec la structure interne de la base de données. Découpler le contrat externe du modèle de persistance protège contre l'exposition ou la modification involontaire de champs internes, permet de faire évoluer le schéma sans casser les clients, et autorise une validation explicite dès la frontière HTTP.
+
+## Approche naïve : masquer des champs sur l'entité (`@JsonIgnore`)
 
 Une première approche consiste à annoter directement l'entité JPA pour exclure certains champs de la sérialisation :
 
@@ -181,7 +183,7 @@ public class VinMapper {
 
 ### Évolution : générer les mappers avec MapStruct
 
-**MapStruct** génère l'implémentation du mapper **à la compilation** à partir d'une simple interface (zéro réflexion au runtime) :
+Lorsque le nombre de DTO augmente, **MapStruct** — l'outil de génération de mappers à la compilation retenu dans ce support (parmi d'autres bibliothèques Java possibles) — génère l'implémentation **à la compilation** à partir d'une simple interface (zéro réflexion au runtime) :
 
 - Attributs de **même nom** : associés automatiquement.
 - Nom différent : on précise la correspondance avec `@Mapping` (par exemple ci-dessous si `VinResponse` exposait `nomChateau` au lieu de `chateau`).

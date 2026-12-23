@@ -4,7 +4,11 @@ title: "Documenter son API avec Swagger"
 
 import { Steps } from '@astrojs/starlight/components';
 
-## Rappel : activation avec `springdoc-openapi`
+Une documentation d'API maintenue séparément dans un document texte ou un wiki dérive rapidement par rapport au code réellement déployé. Le standard **OpenAPI** résout ce problème en décrivant les routes, paramètres, schémas de données et mécanismes d'authentification dans un contrat structuré (JSON/YAML) lisible par les machines, à partir duquel une interface interactive permet d'explorer et tester l'API en direct.
+
+Dans ce support Spring Boot, la bibliothèque **`springdoc-openapi`** est retenue pour générer automatiquement cette spécification OpenAPI depuis le code et exposer l'interface **Swagger UI**.
+
+## Mise en place initiale (`springdoc-openapi`)
 
 La mise en place initiale (dépendance `springdoc-openapi-starter-webmvc-ui`, URLs de la spécification OpenAPI et de Swagger UI) est détaillée dans la page [Hello World — Mise en place de Swagger (OpenAPI)](/formation-api-rest/spring-boot/hello-world/#mise-en-place-de-swagger-openapi).
 
@@ -84,9 +88,11 @@ D'autres annotations OpenAPI permettent d'affiner la documentation au besoin (`@
 Notez également que `springdoc-openapi` exploite déjà automatiquement vos annotations Bean Validation (`@NotBlank`, `@Positive`, `@Size`…) sur les DTOs ainsi que `@ParameterObject` pour les objets `Pageable`.
 :::
 
-## Intégrer l'authentification Keycloak (OAuth2)
+## Intégrer l'authentification OAuth2 / OIDC (Keycloak)
 
-Lorsque votre API sera protégée par Keycloak (voir le module [Sécuriser son API avec Spring Security et Keycloak](/formation-api-rest/securite/spring-security-keycloak/)), vous pourrez activer le bouton **Authorize** dans Swagger UI pour obtenir un jeton JWT directement depuis l'interface.
+Lorsqu'une API est protégée par **OAuth2 / OpenID Connect**, le contrat OpenAPI permet de déclarer le schéma de sécurité (flux *Authorization Code* avec PKCE pour un client navigateur) afin que l'interface interactive obtienne un jeton et le transmette dans l'en-tête `Authorization: Bearer ...`.
+
+Avec Keycloak (voir le module [Sécuriser son API avec Spring Security et Keycloak](/formation-api-rest/securite/spring-security-keycloak/)), vous activez ainsi le bouton **Authorize** dans Swagger UI :
 
 <Steps>
 
