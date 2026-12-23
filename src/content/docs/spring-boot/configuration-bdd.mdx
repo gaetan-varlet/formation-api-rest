@@ -6,6 +6,12 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Pour rester portable entre poste local, recette et production, une API ne code jamais en dur sa connexion SQL et ne couple pas sa logique métier au moteur de base de données. La mise en place repose sur trois responsabilités distinctes : externaliser les paramètres de connexion, maîtriser explicitement le schéma SQL et structurer l'accès aux données (mapping objet-relationnel et pattern Repository).
 
+:::note[Qu'est-ce qu'un ORM ?]
+Un **ORM** (*Object-Relational Mapping*, ou mapping objet-relationnel) est une couche logicielle qui fait le pont entre le monde relationnel (tables, lignes, SQL) et le monde objet (classes, attributs). Il convertit automatiquement les lignes SQL en objets du langage, suit leurs modifications en mémoire et génère les requêtes SQL courantes (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) à votre place.
+
+En Java / Spring Boot, ce mécanisme repose sur **JPA** (*Jakarta Persistence*, la spécification standard) et **Hibernate** (le moteur ORM par défaut qui l'implémente).
+:::
+
 ## Externaliser la connexion à la base de données
 
 Les paramètres de connexion (pilote, URL, identifiants) relèvent de l'environnement d'exécution, jamais du code compilé. Une base embarquée en mémoire permet de démarrer localement sans infrastructure (ici **H2**, retenue pour la formation), tandis que les environnements partagés s'appuient sur un serveur SQL dédié (ici **PostgreSQL**).
