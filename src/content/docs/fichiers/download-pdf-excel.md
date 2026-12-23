@@ -4,19 +4,19 @@ title: "Téléchargement PDF, Excel et Calc (Download)"
 
 ## Fichiers binaires : ce qui change par rapport au CSV
 
-À la différence d'un [export CSV](/formation-api-rest/fichiers/download-csv/) qui renvoie du texte brut (`ResponseEntity<String>`), un `PDF`, un classeur Excel (`.xlsx`) ou LibreOffice Calc (`.ods`) est un **fichier binaire**.
-
-Selon la provenance et la taille du fichier, Spring MVC propose trois types de retour :
-
-- **`ResponseEntity<byte[]>` :** adapté aux petits fichiers générés à la volée en mémoire (facture PDF, export Excel de quelques centaines de lignes).
-- **`ResponseEntity<Resource>` (`FileSystemResource`, `InputStreamResource`…) :** recommandé pour renvoyer un fichier déjà existant sur disque, dans le *classpath* ou depuis un [stockage objet (type S3)](/formation-api-rest/fichiers/stockage-s3/) sans tout charger dans un `byte[]`.
-- **`ResponseEntity<StreamingResponseBody>` :** indispensable pour les fichiers très volumineux générés au fil de l'eau (voir [Streaming de gros volumes (SQL → JSON)](/formation-api-rest/acces-donnees/streaming/)).
+À la différence d'un [export CSV](/formation-api-rest/fichiers/download-csv/) qui renvoie du texte brut, un `PDF`, un classeur Excel (`.xlsx`) ou LibreOffice Calc (`.ods`) est un **flux d'octets binaire**. Il nécessite un en-tête `Content-Type` adapté au format et un mode de remise explicite via `Content-Disposition` (`inline` ou `attachment`) :
 
 | Format | Extension | `Content-Type` (`MediaType`) | `Content-Disposition` habituel |
 | :--- | :--- | :--- | :--- |
 | **PDF** | `.pdf` | `application/pdf` (`MediaType.APPLICATION_PDF`) | `inline` (aperçu navigateur) ou `attachment` (téléchargement) |
 | **Excel** | `.xlsx` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | `attachment` |
 | **LibreOffice Calc** | `.ods` | `application/vnd.oasis.opendocument.spreadsheet` | `attachment` |
+
+Selon la provenance et la taille du fichier, trois stratégies de transfert existent côté serveur (avec leur équivalent Spring MVC) :
+
+- **En mémoire (`ResponseEntity<byte[]>`) :** adapté aux petits fichiers générés à la volée (facture PDF, export Excel de quelques centaines de lignes).
+- **En flux depuis une ressource existante (`ResponseEntity<Resource>` — `FileSystemResource`, `InputStreamResource`…) :** recommandé pour renvoyer un fichier déjà stocké sur disque, dans le *classpath* ou sur un [stockage objet (type S3)](/formation-api-rest/fichiers/stockage-s3/) sans tout charger dans un `byte[]`.
+- **En génération continue au fil de l'eau (`ResponseEntity<StreamingResponseBody>`) :** indispensable pour les fichiers très volumineux produits en streaming (voir [Streaming de gros volumes (SQL → JSON)](/formation-api-rest/acces-donnees/streaming/)).
 
 ## Exposition d'un fichier binaire dans le Controller
 

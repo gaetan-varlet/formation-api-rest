@@ -4,7 +4,7 @@ title: "Réception de fichiers (Upload)"
 
 ## Types de fichiers et traitements courants
 
-Le mécanisme d'upload HTTP (`multipart/form-data` avec `MultipartFile`) est identique quel que soit le format envoyé : il permet de recevoir aussi bien des **fichiers texte / structurés** (`CSV`, `JSON`, `XML`…) que des **fichiers binaires** (photos, `PDF`, documents LibreOffice Writer/Calc, Word/Excel…).
+Le mécanisme d'upload HTTP (`multipart/form-data`) est identique quel que soit le format envoyé : il permet de recevoir aussi bien des **fichiers texte / structurés** (`CSV`, `JSON`, `XML`…) que des **fichiers binaires** (photos, `PDF`, documents LibreOffice Writer/Calc, Word/Excel…).
 
 Une fois le fichier reçu et validé côté API, le traitement dépend de sa nature :
 
@@ -15,13 +15,15 @@ Une fois le fichier reçu et validé côté API, le traitement dépend de sa nat
 
 ## Les différents cas d'upload
 
-En Spring MVC, la réception de fichiers s'appuie sur le type de contenu `multipart/form-data` (`consumes = MediaType.MULTIPART_FORM_DATA_VALUE`) et les annotations `@RequestParam` ou `@RequestPart` selon que la requête transporte un ou plusieurs fichiers, seuls ou accompagnés de données JSON.
+En HTTP, le format `multipart/form-data` découpe le corps de la requête en plusieurs parties nommées, ce qui permet de transporter aussi bien un fichier unique que plusieurs fichiers ou un fichier accompagné de métadonnées JSON.
+
+En Spring MVC, cela se déclare avec `consumes = MediaType.MULTIPART_FORM_DATA_VALUE`, le type `MultipartFile` et les annotations `@RequestParam` ou `@RequestPart` :
 
 :::tip[Afficher le bouton d'upload dans Swagger UI]
 Préciser `consumes = MediaType.MULTIPART_FORM_DATA_VALUE` permet à Swagger UI (`springdoc-openapi`) de reconnaître un envoi de fichier et d'afficher directement un bouton d'upload dans l'interface interactive.
 :::
 
-### 1. Recevoir un fichier unique (`MultipartFile`)
+### 1. Recevoir un fichier unique
 
 Cet endpoint `POST /upload` reçoit un fichier en `multipart/form-data` via le paramètre **`MultipartFile`** (nommé `multipartfile`) et retourne ici son contenu sous forme de texte :
 
@@ -50,7 +52,7 @@ echo "Bonjour depuis un fichier envoyé à l'API !" > mon-fichier.txt
 curl --form "multipartfile=@mon-fichier.txt" http://localhost:8080/upload
 ```
 
-### 2. Recevoir plusieurs fichiers (`List<MultipartFile>`)
+### 2. Recevoir plusieurs fichiers
 
 Il suffit de remplacer `MultipartFile` par `List<MultipartFile>` (ou `MultipartFile[]`) côté controller, et de répéter `--form` côté `curl` :
 
@@ -76,7 +78,7 @@ echo "Contenu du fichier 2" > fichier2.txt
 curl --form "files=@fichier1.txt" --form "files=@fichier2.txt" http://localhost:8080/upload-multiple
 ```
 
-### 3. Recevoir un fichier accompagné d'un objet JSON (`@RequestPart`)
+### 3. Recevoir un fichier accompagné de métadonnées JSON
 
 Pour envoyer à la fois un fichier et un DTO JSON existant (comme `CreateVinRequest`) dans la même requête, utilisez **`@RequestPart`** sur chaque partie :
 
@@ -170,7 +172,7 @@ String safeName = UUID.randomUUID() + "-" + original;
 
 **3. Vérifier le contenu réel du fichier (et pas seulement son extension)**
 
-Un utilisateur peut renommer n'importe quel fichier en `.csv` ou falsifier l'en-tête `Content-Type` de la requête. La bibliothèque **Apache Tika** lit les premiers octets réels du fichier (sa *signature binaire*) pour vérifier qu'il correspond bien à un format autorisé :
+Un utilisateur peut renommer n'importe quel fichier en `.csv` ou falsifier l'en-tête `Content-Type` de la requête. La bibliothèque **Apache Tika** (retenue dans ce support pour la détection de format) lit les premiers octets réels du fichier (sa *signature binaire*) pour vérifier qu'il correspond bien à un format autorisé :
 
 ```java
 // Détecte le vrai type MIME à partir des octets du fichier

@@ -59,9 +59,9 @@ Selon la volumétrie attendue, deux approches existent pour générer le CSV :
 
 Quelle que soit l'approche retenue (en mémoire ou en streaming), la dépendance CSV, le formatage et la construction des en-têtes HTTP sont partagés.
 
-### 1. Dépendance OpenCSV
+### 1. Bibliothèque de génération CSV (exemple avec OpenCSV)
 
-Ajout de la bibliothèque **OpenCSV** dans le `pom.xml` pour gérer l'échappement des caractères réservés et les séparateurs :
+Dans ce support, la bibliothèque **OpenCSV** est retenue pour gérer l'échappement des caractères réservés et les séparateurs (elle reste isolée derrière `CsvUtils` afin de pouvoir être remplacée facilement) :
 
 ```xml
 <dependency>
@@ -285,7 +285,7 @@ public class VinService {
 - **Aucun import OpenCSV ni tableau `String[]` dans `VinService` :** le service reste focalisé sur la transaction et le mapping métier (`toCsvRow` transforme chaque `VinResponse` en `List<String>`).
 - **Évaluation paresseuse :** `vinStream.map(this::toCsvRow)` ne charge rien en RAM ; chaque ligne est convertie et écrite une par une au fil de l'eau en **O(1)**.
 
-### 2. Controller avec `StreamingResponseBody`
+### 2. Controller en flux continu (`StreamingResponseBody`)
 
 Le contrôleur réutilise directement `ExportFileUtils` : la seule différence avec la version en mémoire est le retour `StreamingResponseBody` qui branche le service sur le flux HTTP.
 
