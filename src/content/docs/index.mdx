@@ -1,11 +1,11 @@
 ---
-title: Formation API REST avec Spring Boot
-description: Support de formation complet pour concevoir, tester, sécuriser et déployer des API REST avec Spring Boot.
+title: Formation API REST
+description: Support de formation pour concevoir, tester, sécuriser et déployer des API REST — parcours complet Java / Spring Boot et aperçu Python / FastAPI.
 template: splash
 hero:
   tagline: "Support de formation par Gaëtan Varlet — Novembre 2026"
   image:
-    alt: Illustration d'une API REST Spring Boot (base de données, JSON, HTTP 200 OK)
+    alt: Illustration d'une API REST (base de données, JSON, HTTP 200 OK)
     light: ../../assets/images/hero-api-spring-light.png
     dark: ../../assets/images/hero-api-spring-dark.png
   actions:
@@ -24,40 +24,55 @@ hero:
 import { CardGrid } from '@astrojs/starlight/components';
 import Card from '../../components/Card.astro';
 
-## Parcours de la formation
+## Choisir son parcours
+
+<div class="card-grid-3">
+<CardGrid>
+	<Card title="Fondamentaux" icon="book">
+		Socle commun indépendant du langage : services web, protocole HTTP et architecture REST.
+		[Commencer par les fondamentaux](/formation-api-rest/fondamentaux/introduction/)
+	</Card>
+	<Card title="Java / Spring Boot" icon="springboot">
+		Parcours complet en 7 modules, de l'exemple Java EE jusqu'aux tests et au déploiement Kubernetes.
+		[Accéder au parcours Java](/formation-api-rest/java/spring-boot/exemple-java-ee/)
+	</Card>
+	<Card title="Python / FastAPI (aperçu)" icon="python">
+		Premier aperçu d'un parcours Python / FastAPI partageant les mêmes principes d'ingénierie.
+		[Découvrir l'aperçu Python](/formation-api-rest/python/fastapi/demarrer-fastapi/)
+	</Card>
+</CardGrid>
+</div>
+
+## Programme détaillé — Java / Spring Boot
 
 <CardGrid stagger>
-	<Card title="1. Fondamentaux" icon="book">
-		Services web, protocole HTTP, architecture REST et exemple d'application web Java EE.
-		[Accéder au module](/formation-api-rest/fondamentaux/introduction/)
-	</Card>
-	<Card title="2. Démarrer avec Spring Boot" icon="springboot">
+	<Card title="1. Démarrer avec Spring Boot" icon="springboot">
 		Présentation de Spring, injection de dépendances, premier Hello World, base de données, logs, configuration de base et formatage (Spotless).
-		[Accéder au module](/formation-api-rest/spring-boot/presentation-spring/)
+		[Accéder au module](/formation-api-rest/java/spring-boot/presentation-spring/)
 	</Card>
-	<Card title="3. Développement d'API REST" icon="api">
+	<Card title="2. Développement d'API REST" icon="api">
 		Création de CRUD, annotations Spring Web, gestion des erreurs, contrats d'API, gestion des dates, Swagger et consommation d'API.
-		[Accéder au module](/formation-api-rest/api-rest/creation-crud/)
+		[Accéder au module](/formation-api-rest/java/api-rest/creation-crud/)
 	</Card>
-	<Card title="4. Accès aux données SQL & Performance" icon="storage">
+	<Card title="3. Accès aux données SQL & Performance" icon="storage">
 		Rappels JPA, Spring Data JPA (requêtes, cache L1, N+1, projections, Specifications), JDBC/JdbcClient, batching, streaming SQL → JSON et cache applicatif.
-		[Accéder au module](/formation-api-rest/acces-donnees/rappels-jpa/)
+		[Accéder au module](/formation-api-rest/java/acces-donnees/rappels-jpa/)
 	</Card>
-	<Card title="5. Gestion des fichiers" icon="files">
+	<Card title="4. Gestion des fichiers" icon="files">
 		Réception de fichiers (Upload), export CSV (en mémoire et en streaming), PDF et tableurs (Excel/Calc) et stockage objet S3.
-		[Accéder au module](/formation-api-rest/fichiers/upload/)
+		[Accéder au module](/formation-api-rest/java/fichiers/upload/)
 	</Card>
-	<Card title="6. Sécurité & Filtres" icon="security">
+	<Card title="5. Sécurité & Filtres" icon="security">
 		Spring Security et Keycloak, chaîne de filtres, CORS et neutralisation des entrées utilisateur.
-		[Accéder au module](/formation-api-rest/securite/spring-security-keycloak/)
+		[Accéder au module](/formation-api-rest/java/securite/spring-security-keycloak/)
 	</Card>
-	<Card title="7. Tests" icon="tests">
+	<Card title="6. Tests" icon="tests">
 		Stratégie de test, tests unitaires, tests Spring, Cucumber, WireMock et intégration CI/CD.
-		[Accéder au module](/formation-api-rest/tests/strategie-tests/)
+		[Accéder au module](/formation-api-rest/java/tests/strategie-tests/)
 	</Card>
-	<Card title="8. Production & Déploiement" icon="deploy">
+	<Card title="7. Production & Déploiement" icon="deploy">
 		Supervision avec Actuator, tâches planifiées, packaging multi-environnements et déploiement sur Kubernetes ou VM.
-		[Accéder au module](/formation-api-rest/deploiement/actuator/)
+		[Accéder au module](/formation-api-rest/java/deploiement/actuator/)
 	</Card>
 </CardGrid>
 
@@ -65,14 +80,12 @@ import Card from '../../components/Card.astro';
 
 <CardGrid>
 	<Card title="Outils nécessaires" icon="wrench">
-		- **JDK**
-		- **Maven**
-		- **IDE Java** *(IntelliJ IDEA, VS Code, Eclipse…)*
-		- **Client HTTP** *(Insomnia, Postman ou `curl`)*
-		- **Apache Tomcat** *(optionnel : uniquement pour l'[exemple Java EE](/formation-api-rest/fondamentaux/exemple-java-ee/) ; Spring Boot embarque déjà Tomcat)*
+		- **Commun :** **Client HTTP** *(Insomnia, Postman ou `curl`)*
+		- **Parcours Java / Spring Boot :** **JDK**, **Maven**, **IDE Java** *(IntelliJ IDEA, VS Code, Eclipse…)* et **Apache Tomcat** *(optionnel : uniquement pour l'[exemple Java EE](/formation-api-rest/java/spring-boot/exemple-java-ee/) ; Spring Boot embarque déjà Tomcat)*
+		- **Aperçu Python / FastAPI :** Python 3.11+, `uv` ou `pip`
 	</Card>
 	<Card title="Connaissances recommandées" icon="graduation-cap">
-		- **Indispensable :** connaître les **bases de Java**.
+		- **Indispensable :** connaître les **bases de Java** *(ou de **Python** pour l'aperçu FastAPI)*.
 		- **Un plus :** connaître les bases d'**Hibernate / JPA**.
 		- **Un plus :** avoir une **première expérience d'application web** *(quelle que soit la technologie)*.
 	</Card>

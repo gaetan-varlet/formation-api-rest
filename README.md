@@ -1,6 +1,6 @@
 # Formation API REST
 
-Support de formation sur le développement d'API REST avec Spring Boot, généré avec [Astro Starlight](https://starlight.astro.build/).
+Support de formation sur le développement d'API REST (socle commun, parcours complet **Java / Spring Boot** et aperçu **Python / FastAPI**), généré avec [Astro Starlight](https://starlight.astro.build/).
 
 :arrow_forward: [Documentation en ligne](https://gaetan-varlet.github.io/formation-api-rest/)
 
@@ -66,14 +66,15 @@ Le site est ensuite accessible dans le navigateur à l'adresse affichée dans le
 
 ### 📄 Modifier ou ajouter une page
 
-- Les pages du cours sont dans `src/content/docs/` (fichiers `.md` ou `.mdx`).
+- Les pages du cours sont dans `src/content/docs/` (fichiers `.md` ou `.mdx`), réparties en 3 espaces : `fondamentaux/` (socle commun agnostique), `java/` (parcours Java / Spring Boot) et `python/` (aperçu Python / FastAPI).
+- Les blocs de principes partagés entre plusieurs parcours vivent dans `src/partials/<domaine>/<concept>.md`.
 - Chaque page doit avoir au minimum un `title` dans son frontmatter YAML (`---`).
 - **Niveaux de titres :** Starlight génère automatiquement le `<h1>` à partir du `title`. Dans le corps de la page, commencez toujours par `##` (`H2`) puis `###` (`H3`).
-- **Ordre des pages :** l'ordre affiché dans le menu latéral et les boutons *Précédent / Suivant* est défini explicitement dans le tableau `sidebar` de `astro.config.mjs` (et non par l'ordre alphabétique des fichiers). Si vous créez une nouvelle page, ajoutez son `slug` dans `astro.config.mjs`.
+- **Ordre des pages :** la navigation est cloisonnée par parcours avec `starlight-sidebar-topics` dans `astro.config.mjs` (un onglet par parcours, `items` explicite définissant les boutons *Précédent / Suivant*). Si vous créez une nouvelle page, ajoutez son `slug` dans le parcours correspondant dans `astro.config.mjs`.
 
 ### 🖼️ Ajouter une image
 
-- Placez les images dans `src/assets/images/` et référencez-les en chemin relatif depuis le Markdown (ex. `../../../assets/images/mon-schema.png`).
+- Placez les images dans `src/assets/images/` et référencez-les en chemin relatif depuis le Markdown (`../../../assets/images/mon-schema.png` depuis `fondamentaux/`, `../../../../assets/images/...` depuis `java/<module>/` ou `python/<module>/`).
 - Astro + `sharp` les convertissent et les optimisent automatiquement en WebP lors du `pnpm build`.
 - Les styles globaux se trouvent dans `src/styles/custom.css`.
 
@@ -100,7 +101,8 @@ Le site s'appuie au maximum sur les comportements natifs d'**Astro** et **Starli
 
 | Fichier | Rôle |
 | --- | --- |
-| `astro.config.mjs` | Configuration principale Astro / Starlight (`base`, `site`, langue française, barre latérale, liens GitHub/RSS) et plugin `rehypeExternalLinks` ouvrant les liens externes dans un nouvel onglet de façon accessible. |
+| `astro.config.mjs` | Configuration principale Astro / Starlight (`base`, `site`, langue française, parcours cloisonnés via `starlight-sidebar-topics`, `markdown.processedDirs` sur `./src/partials`, `routeMiddleware`, liens GitHub/RSS) et plugin `rehypeExternalLinks` ouvrant les liens externes dans un nouvel onglet de façon accessible. |
+| `src/starlight/merge-partial-toc.ts` | Middleware Starlight exécuté au build qui fusionne dans le sommaire de droite les titres (`getHeadings()`) des partials importés depuis `src/partials/`. |
 | `src/content.config.ts` | Déclaration standard de la collection `docs` (`docsLoader` + `docsSchema` Starlight). |
 | `src/pages/rss.xml.ts` | Génération du flux RSS (`/formation-api-rest/rss.xml`) trié selon `lastUpdated` ou l'historique Git (Starlight ne fournit pas de flux RSS natif). |
 | `src/utils/tech-icons.ts` | Résolveur local des icônes `@iconify-json/devicon` et `@iconify-json/lucide` au moment du build (ces paquets ne contenant que des JSON bruts de SVG). |

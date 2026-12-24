@@ -1,0 +1,17 @@
+---
+title: "Migrations de schéma SQL (Flyway)"
+---
+
+import MigrationsSql from '../../../../partials/acces-donnees/migrations-sql.md';
+
+:::caution[Page en construction]
+Cette page pose uniquement les principes des migrations de schéma SQL versionnées. La mise en œuvre pratique avec Spring Boot et Flyway sera complétée ultérieurement.
+:::
+
+<MigrationsSql />
+
+## Mise en œuvre avec Spring Boot et Flyway *(à venir)*
+
+Dans l'écosystème Java / Spring Boot, **Flyway** est l'outil de migration orienté SQL (*SQL-first*) retenu dans ce support (parmi d'autres solutions comme Liquibase, qui propose également des formats déclaratifs XML/YAML).
+
+*Section à compléter ultérieurement : ajout des dépendances (`flyway-core` et module SGBD), arborescence `src/main/resources/db/migration/V1__...sql`, adoption sur une base existante (`baseline-on-migrate`), articulation avec la validation du schéma côté ORM (`spring.jpa.hibernate.ddl-auto=validate`) et comportement entre base locale/tests et PostgreSQL en production.*

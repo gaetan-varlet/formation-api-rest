@@ -59,5 +59,8 @@ En séparant ainsi le **front-end** (interface utilisateur servie en fichiers st
   - pas de redondance des données : économie de stockage et aucun écart de synchronisation entre sources.
 
 :::note[Pour la suite]
-La page suivante illustre concrètement le passage du modèle traditionnel (Servlet / JSP) vers une API JSON avec un [exemple Java EE](/formation-api-rest/fondamentaux/exemple-java-ee/), avant d'aborder Spring Boot.
+Une fois ces principes HTTP et REST en tête, vous pouvez poursuivre selon le parcours choisi :
+
+- **Java / Spring Boot :** illustrer concrètement le passage du modèle traditionnel (Servlets / JSP) vers une API JSON avec un [exemple Java EE (Servlets)](/formation-api-rest/java/spring-boot/exemple-java-ee/), avant d'aborder Spring Boot.
+- **Python / FastAPI *(aperçu)* :** découvrir une première API JSON moderne avec [Démarrer une API REST avec FastAPI](/formation-api-rest/python/fastapi/demarrer-fastapi/).
 :::

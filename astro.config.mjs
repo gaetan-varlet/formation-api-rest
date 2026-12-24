@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightSidebarTopics from 'starlight-sidebar-topics';
 
 /**
  * Plugin rehype exécuté au build sur chaque page Markdown/MDX :
@@ -142,123 +143,174 @@ export default defineConfig({
 				},
 			],
 
-			// Ordre explicite des 8 modules et des liens Précédent / Suivant (prioritaire sur l'ordre alphabétique des fichiers)
-			// Les badges `variant: 'caution'` signalent les fiches encore à compléter, actualiser ou marquées obsolètes.
-			sidebar: [
-				{
-					label: 'Fondamentaux',
-					items: [
-						{ slug: 'fondamentaux/introduction' },
-						{ slug: 'fondamentaux/protocole-http' },
-						{ slug: 'fondamentaux/architecture' },
-						{ slug: 'fondamentaux/exemple-java-ee' },
-					],
-				},
-				{
-					label: 'Démarrer avec Spring Boot',
-					items: [
-						{ slug: 'spring-boot/presentation-spring' },
-						{ slug: 'spring-boot/injection-dependances' },
-						{ slug: 'spring-boot/hello-world' },
-						{ slug: 'spring-boot/modele-execution-http' },
-						{ slug: 'spring-boot/configuration-bdd' },
-						{ slug: 'spring-boot/configuration-logs' },
-						{ slug: 'spring-boot/configuration-spring-boot' },
-						{ slug: 'spring-boot/properties-logger' },
-						{ slug: 'spring-boot/formatage-spotless' },
-					],
-				},
-				{
-					label: "Développement d'API REST",
-					items: [
-						{ slug: 'api-rest/creation-crud' },
-						{ slug: 'api-rest/annotations' },
-						{ slug: 'api-rest/gestion-erreurs' },
-						{ slug: 'api-rest/contrats-api' },
-						{ slug: 'api-rest/dates-java-time' },
-						{ slug: 'api-rest/swagger' },
-						{ slug: 'api-rest/consommation-api-rest' },
-					],
-				},
-				{
-					label: 'Accès aux données SQL & Performance',
-					items: [
-						{ slug: 'acces-donnees/rappels-jpa' },
-						{
-							slug: 'acces-donnees/migrations-flyway',
-							badge: { text: 'À compléter', variant: 'caution' },
-						},
-						{ slug: 'acces-donnees/datasource-proxy' },
-						{ slug: 'acces-donnees/spring-data-jpa' },
-						{ slug: 'acces-donnees/jdbc-et-batching' },
-						{ slug: 'acces-donnees/extraction-gros-volumes' },
-						{ slug: 'acces-donnees/streaming' },
-						{ slug: 'acces-donnees/cache' },
-					],
-				},
-				{
-					label: 'Gestion des fichiers',
-					items: [
-						{ slug: 'fichiers/upload' },
-						{ slug: 'fichiers/download-csv' },
-						{ slug: 'fichiers/download-pdf-excel' },
-						{ slug: 'fichiers/stockage-s3' },
-					],
-				},
-				{
-					label: 'Sécurité & Filtres',
-					items: [
-						{ slug: 'securite/spring-security-keycloak' },
-						{ slug: 'securite/filtres' },
-						{ slug: 'securite/neutralisation-entrees' },
-					],
-				},
-				{
-					label: 'Tests',
-					items: [
-						{ slug: 'tests/strategie-tests' },
-						{ slug: 'tests/configuration-tests' },
-						{ slug: 'tests/tests-unitaires' },
-						{ slug: 'tests/tests-integration' },
-						{ slug: 'tests/cucumber' },
-						{ slug: 'tests/api-externes' },
-						{
-							slug: 'tests/tests-contrats',
-							badge: { text: 'À tester', variant: 'caution' },
-						},
-						{ slug: 'tests/simuler-horloge' },
-						{
-							slug: 'tests/bdd-tests',
-							badge: { text: 'À compléter', variant: 'caution' },
-						},
-						{
-							slug: 'tests/cucumber-gitlab',
-							badge: { text: 'À revoir', variant: 'caution' },
-						},
-					],
-				},
-				{
-					label: 'Production & Déploiement',
-					items: [
-						{
-							slug: 'deploiement/actuator',
-							badge: { text: 'À actualiser', variant: 'caution' },
-						},
-						{ slug: 'deploiement/scheduling' },
-						{ slug: 'deploiement/packaging-environnements' },
-						{ slug: 'deploiement/kubernetes' },
-						{
-							slug: 'deploiement/jar-vm',
-							label: 'Déploiement JAR sur VM',
-							badge: { text: 'Obsolète', variant: 'caution' },
-						},
-						{
-							slug: 'deploiement/war-vm',
-							label: 'Déploiement WAR sur VM',
-							badge: { text: 'Obsolète', variant: 'caution' },
-						},
-					],
-				},
+			// Applique le pipeline Markdown Starlight (encadrés `:::`, ancres de titres) aux partials partagés
+			markdown: {
+				processedDirs: ['./src/partials'],
+			},
+
+			// Fusionne dans le sommaire de droite les titres des partials importés depuis `src/partials/`
+			routeMiddleware: './src/starlight/merge-partial-toc.ts',
+
+			// Navigation cloisonnée en 3 parcours (starlight-sidebar-topics) : un seul dépôt et un socle
+			// commun de principes, sans mélanger les fiches Java / Spring Boot et Python / FastAPI.
+			// Les badges `variant: 'caution'` signalent les fiches encore à compléter, actualiser ou obsolètes.
+			plugins: [
+				starlightSidebarTopics([
+					{
+						label: 'Fondamentaux',
+						link: '/fondamentaux/introduction/',
+						icon: 'open-book',
+						items: [
+							{
+								label: 'Fondamentaux',
+								items: [
+									{ slug: 'fondamentaux/introduction' },
+									{ slug: 'fondamentaux/protocole-http' },
+									{ slug: 'fondamentaux/architecture' },
+								],
+							},
+						],
+					},
+					{
+						label: 'Java / Spring Boot',
+						link: '/java/spring-boot/exemple-java-ee/',
+						icon: 'seti:spring',
+						items: [
+							{
+								label: 'Démarrer avec Spring Boot',
+								items: [
+									{ slug: 'java/spring-boot/exemple-java-ee' },
+									{ slug: 'java/spring-boot/presentation-spring' },
+									{ slug: 'java/spring-boot/injection-dependances' },
+									{ slug: 'java/spring-boot/hello-world' },
+									{ slug: 'java/spring-boot/modele-execution-http' },
+									{ slug: 'java/spring-boot/configuration-bdd' },
+									{ slug: 'java/spring-boot/configuration-logs' },
+									{ slug: 'java/spring-boot/configuration-spring-boot' },
+									{ slug: 'java/spring-boot/properties-logger' },
+									{ slug: 'java/spring-boot/formatage-spotless' },
+								],
+							},
+							{
+								label: "Développement d'API REST",
+								items: [
+									{ slug: 'java/api-rest/creation-crud' },
+									{ slug: 'java/api-rest/annotations' },
+									{ slug: 'java/api-rest/gestion-erreurs' },
+									{ slug: 'java/api-rest/contrats-api' },
+									{ slug: 'java/api-rest/dates-java-time' },
+									{ slug: 'java/api-rest/swagger' },
+									{ slug: 'java/api-rest/consommation-api-rest' },
+								],
+							},
+							{
+								label: 'Accès aux données SQL & Performance',
+								items: [
+									{ slug: 'java/acces-donnees/rappels-jpa' },
+									{
+										slug: 'java/acces-donnees/migrations-flyway',
+										badge: { text: 'À compléter', variant: 'caution' },
+									},
+									{ slug: 'java/acces-donnees/datasource-proxy' },
+									{ slug: 'java/acces-donnees/spring-data-jpa' },
+									{ slug: 'java/acces-donnees/jdbc-et-batching' },
+									{ slug: 'java/acces-donnees/extraction-gros-volumes' },
+									{ slug: 'java/acces-donnees/streaming' },
+									{ slug: 'java/acces-donnees/cache' },
+								],
+							},
+							{
+								label: 'Gestion des fichiers',
+								items: [
+									{ slug: 'java/fichiers/upload' },
+									{ slug: 'java/fichiers/download-csv' },
+									{ slug: 'java/fichiers/download-pdf-excel' },
+									{ slug: 'java/fichiers/stockage-s3' },
+								],
+							},
+							{
+								label: 'Sécurité & Filtres',
+								items: [
+									{ slug: 'java/securite/spring-security-keycloak' },
+									{ slug: 'java/securite/filtres' },
+									{ slug: 'java/securite/neutralisation-entrees' },
+								],
+							},
+							{
+								label: 'Tests',
+								items: [
+									{ slug: 'java/tests/strategie-tests' },
+									{ slug: 'java/tests/configuration-tests' },
+									{ slug: 'java/tests/tests-unitaires' },
+									{ slug: 'java/tests/tests-integration' },
+									{ slug: 'java/tests/cucumber' },
+									{ slug: 'java/tests/api-externes' },
+									{
+										slug: 'java/tests/tests-contrats',
+										badge: { text: 'À tester', variant: 'caution' },
+									},
+									{ slug: 'java/tests/simuler-horloge' },
+									{
+										slug: 'java/tests/bdd-tests',
+										badge: { text: 'À compléter', variant: 'caution' },
+									},
+									{
+										slug: 'java/tests/cucumber-gitlab',
+										badge: { text: 'À revoir', variant: 'caution' },
+									},
+								],
+							},
+							{
+								label: 'Production & Déploiement',
+								items: [
+									{
+										slug: 'java/deploiement/actuator',
+										badge: { text: 'À actualiser', variant: 'caution' },
+									},
+									{ slug: 'java/deploiement/scheduling' },
+									{ slug: 'java/deploiement/packaging-environnements' },
+									{ slug: 'java/deploiement/kubernetes' },
+									{
+										slug: 'java/deploiement/jar-vm',
+										label: 'Déploiement JAR sur VM',
+										badge: { text: 'Obsolète', variant: 'caution' },
+									},
+									{
+										slug: 'java/deploiement/war-vm',
+										label: 'Déploiement WAR sur VM',
+										badge: { text: 'Obsolète', variant: 'caution' },
+									},
+								],
+							},
+						],
+					},
+					{
+						label: 'Python / FastAPI',
+						link: '/python/fastapi/demarrer-fastapi/',
+						icon: 'seti:python',
+						badge: { text: 'Aperçu', variant: 'caution' },
+						items: [
+							{
+								label: 'Démarrer avec FastAPI',
+								items: [
+									{
+										slug: 'python/fastapi/demarrer-fastapi',
+										badge: { text: 'À compléter', variant: 'caution' },
+									},
+								],
+							},
+							{
+								label: 'Accès aux données SQL',
+								items: [
+									{
+										slug: 'python/acces-donnees/migrations-alembic',
+										badge: { text: 'À compléter', variant: 'caution' },
+									},
+								],
+							},
+						],
+					},
+				]),
 			],
 		}),
 	],

@@ -206,7 +206,7 @@ Un type MIME s'écrit `type/sous-type`, parfois suivi d'un paramètre comme `; c
 - **Quand `application/x-www-form-urlencoded` est-il utilisé ?** C'est le format par défaut envoyé par les formulaires HTML (`<form method="post">`) dans les **applications web classiques rendues côté serveur** (ex. JSP, Thymeleaf, Jinja, PHP…), ainsi que dans certains appels techniques du protocole **OAuth2 / OpenID Connect** (ex. demande de jeton sur `/token` auprès d'un serveur d'authentification comme Keycloak). En revanche, dans une architecture moderne **front SPA (React, Vue…) + API REST**, on ne l'utilise quasiment jamais pour les endpoints métiers : les échanges passent par **`application/json`** (et par `multipart/form-data` pour l'envoi de fichiers).
 
 :::tip[Quand préciser `; charset=UTF-8` ?]
-- **Inutile** pour `application/json` (UTF-8 implicite), `application/xml` (encodage porté dans le prologue `<?xml ...?>`), `application/x-www-form-urlencoded` (encodage UTF-8 puis `%XX` par défaut) et les formats binaires (`application/pdf`, images…).
+- **Inutile** pour `application/json` (UTF-8 implicite), `application/xml` (encodage porté dans le prologue `<?xml ...?>`), `application/x-www-form-urlencoded` (encodage UTF-8 en pourcentage par défaut, ex. `%C3%A9` pour `é`) et les formats binaires (`application/pdf`, images…).
 - **Utile pour les formats `text/*`** (`text/plain`, `text/html`, `text/csv`) afin que les navigateurs et clients HTTP décodent correctement les accents (au lieu de retomber sur *ISO-8859-1*).
 - **En pratique dans un framework API moderne :** la sérialisation JSON et les réponses textuelles standard utilisent généralement UTF-8 par défaut. Il reste toutefois nécessaire de le préciser explicitement dès que vous écrivez manuellement un flux brut ou binaire (par exemple lors d'un export CSV en streaming).
 :::
@@ -274,5 +274,5 @@ Observez le statut **`404 Not Found`** retourné par le serveur.
 </Tabs>
 
 :::note[Pour aller plus loin : appels depuis du code]
-Au-delà de ces tests manuels, chaque langage dispose de clients HTTP standards ou dédiés pour appeler une API par programme (voir par exemple [Consommation d'une API REST](/formation-api-rest/api-rest/consommation-api-rest/)).
+Au-delà de ces tests manuels, chaque langage dispose de clients HTTP standards ou dédiés pour appeler une API par programme (voir par exemple [Consommation d'une API REST](/formation-api-rest/java/api-rest/consommation-api-rest/) dans le parcours Java / Spring Boot).
 :::

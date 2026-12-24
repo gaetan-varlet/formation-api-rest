@@ -1,0 +1,593 @@
+---
+title: "Consommation d'une API REST"
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Au-delà des tests manuels via navigateur, client HTTP graphique ou `curl` (vus dans [Le protocole HTTP](/formation-api-rest/fondamentaux/protocole-http/#tester-des-requêtes-http-en-pratique)), une application consomme souvent d'autres API HTTP directement par code. Pour rester fiable, un client HTTP doit **borner les temps d'attente réseau (*timeouts*)**, **distinguer les erreurs applicatives HTTP (`4xx`/`5xx`) des pannes de transport**, **paralléliser les appels indépendants** pour réduire la latence et éviter d'accumuler des dépendances tierces inutiles.
+
+Côté back-end Java, trois approches sont présentées ci-dessous *(les API natives rendant superflues les bibliothèques HTTP tierces qui ajoutent des dépendances à maintenir et une surface de CVE)* :
+
+1. **Avec Spring Boot (recommandé)** : **`RestClient`** — gère automatiquement la sérialisation/désérialisation JSON, les en-têtes et la gestion d'erreurs.
+2. **En Java standard sans framework (depuis Java 11)** : `java.net.http.HttpClient` (synchrone et asynchrone, support HTTP/2).
+3. **Approche historique (*legacy*, à éviter en neuf)** : `HttpURLConnection` avec `InputStream`, **Jackson** (JSON) et **JAXB** (XML).
+
+:::tip[Pourquoi privilégier RestClient dans ce cours ?]
+Dans une application Spring Boot, `RestClient` remplace avantageusement `HttpClient` et les appels manuels à `JsonMapper` : le code est beaucoup plus concis, lisible et s'intègre directement avec l'injection de dépendances Spring.
+:::
+
+:::caution
+`RestTemplate` est déprécié depuis Spring Boot 4 / Spring 7.0 : privilégiez `RestClient`.
+:::
+
+## Mise en place de l'exemple
+
+Lecture du service public `mocktarget.apigee.net` (en JSON ou en XML, sans namespace XML) :
+
+<Tabs>
+  <TabItem label="JSON">
+
+```http title="GET"
+https://mocktarget.apigee.net/json
+```
+
+```json
+{
+    "firstName": "John",
+    "lastName": "Doe",
+    "city": "San Jose",
+    "state": "CA"
+}
+```
+
+  </TabItem>
+  <TabItem label="XML">
+
+```http title="GET"
+https://mocktarget.apigee.net/xml
+```
+
+```xml
+<root>
+    <city>San Jose</city>
+    <firstName>John</firstName>
+    <lastName>Doe</lastName>
+    <state>CA</state>
+</root>
+```
+
+  </TabItem>
+</Tabs>
+
+:::note[Négociation de format (`Accept`)]
+L'API de démonstration `mocktarget.apigee.net` expose deux chemins distincts (`/json` et `/xml`), ce qui permet de disposer d'un exemple public simple et sans namespace XML (`@XmlSchema` inutile). **Dans une API REST conforme à la norme HTTP, on conserve toutefois une URL unique et on précise le format attendu via l'en-tête HTTP `Accept`** (`Accept: application/json` ou `Accept: application/xml`).
+:::
+
+Création d'un projet Maven en **Java 25** avec **Jackson** *(package `tools.jackson.databind`)* et **JAXB** si vous consommez aussi du XML :
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>tools.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>3.3.0</version>
+</dependency>
+<!-- Uniquement si vous devez aussi désérialiser du XML avec JAXB -->
+<dependency>
+    <groupId>org.glassfish.jaxb</groupId>
+    <artifactId>jaxb-runtime</artifactId>
+    <version>4.0.9</version>
+</dependency>
+```
+
+Création du Bean **Person** *(l'annotation `@XmlRootElement(name = "root")` associe la classe à la balise racine `<root>` en XML — inutile pour du JSON seul avec Jackson)* :
+
+```java title="Person.java"
+import jakarta.xml.bind.annotation.XmlRootElement;
+
+@XmlRootElement(name = "root")
+public class Person {
+
+    private String firstName;
+    private String lastName;
+    private String city;
+    private String state;
+
+    // getters, setters et méthode toString()
+}
+```
+
+:::note[API utilisée pour les exemples `POST`]
+`mocktarget.apigee.net` est pratique en `GET`, mais ne simule pas une création de ressource en `POST` (`/echo` renvoie une enveloppe technique et `/json` retourne toujours John Doe). Les exemples `POST` s'appuient donc sur **`https://jsonplaceholder.typicode.com/users`**, qui accepte notre objet `Person` en JSON et répond `201 Created` avec l'objet envoyé enrichi d'un `"id"` : on peut ainsi le désérialiser directement dans le même objet `Person`.
+:::
+
+## Avec Spring Boot : RestClient (recommandé)
+
+`RestClient` propose une API fluide et convertit automatiquement les objets Java en JSON (et inversement) via Jackson, sans avoir à manipuler `JsonMapper` ou `InputStream` à la main.
+
+### Configuration du client HTTP
+
+Ajoutez d'abord le starter dédié dans votre `pom.xml` *(en Spring Boot 4, `spring-boot-starter-webmvc` seul ne suffit plus pour auto-configurer `RestClient.Builder` et les propriétés `spring.http.clients.*`)* :
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-restclient</artifactId>
+</dependency>
+```
+
+Spring Boot fournit alors automatiquement un bean **`RestClient.Builder`** (pré-configuré avec Jackson, les timeouts, l'observabilité…), mais **pas** directement de bean `RestClient` prêt à l'emploi.
+
+<Steps>
+
+1. **Déclarer un `@Bean RestClient` partagé *(optionnel, utile pour un proxy ou une config commune)***
+
+   Déclarez une classe `@Configuration` lorsque vous voulez centraliser une configuration (proxy, `baseUrl`, en-têtes par défaut) et l'injecter telle quelle dans vos services :
+
+   ```java title="RestClientConfig.java"
+   @Configuration
+   public class RestClientConfig {
+
+       @Bean
+       public RestClient personRestClient(RestClient.Builder builder) {
+           SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+           factory.setProxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("proxy-rie.http.insee.fr", 8080)));
+
+           return builder
+               .baseUrl("https://mocktarget.apigee.net")
+               .requestFactory(factory) // facultatif si pas de proxy
+               .build();
+       }
+   }
+   ```
+
+2. **Injecter le `RestClient` dans le service**
+
+   ```java title="PersonApiClient.java"
+   @Service
+   @RequiredArgsConstructor
+   public class PersonApiClient {
+
+       private final RestClient personRestClient;
+
+       public Person getPerson() {
+           return personRestClient.get()
+               .uri("/json")
+               .retrieve()
+               .body(Person.class);
+       }
+   }
+   ```
+
+</Steps>
+
+:::tip[Alternative sans étape 1 (sans configuration partagée)]
+Si vous n'avez pas besoin de partager une configuration personnalisée (comme un proxy), injectez directement `RestClient.Builder` dans le constructeur de votre service :
+
+```java title="PersonApiClient.java"
+@Service
+public class PersonApiClient {
+
+    private final RestClient restClient;
+
+    public PersonApiClient(RestClient.Builder builder) {
+        this.restClient = builder
+            .baseUrl("https://mocktarget.apigee.net")
+            .build();
+    }
+
+    public Person getPerson() {
+        return restClient.get()
+            .uri("/json")
+            .retrieve()
+            .body(Person.class);
+    }
+}
+```
+
+*(Ici, on écrit le constructeur à la main plutôt que d'utiliser `@RequiredArgsConstructor`, car Spring injecte `RestClient.Builder` alors que l'attribut conservé est `RestClient` : comme le `@Service` est un singleton, le `RestClient` est ainsi construit une seule fois au démarrage au lieu d'être reconstruit à chaque appel.)*
+:::
+
+:::note[Plusieurs `RestClient` (ex. avec et sans proxy) : comment Spring choisit ?]
+- **Un seul `@Bean RestClient` :** Spring injecte par type — le nom de l'attribut (`restClient`, `personRestClient`…) n'a pas d'importance.
+- **Plusieurs `@Bean RestClient`** (par exemple `externalRestClient` avec proxy et `internalRestClient` sans proxy) : chaque bean porte par défaut **le nom de sa méthode `@Bean`** (ou celui passé à `@Bean("...")`). Pour lever l'ambiguïté :
+  - **Avec `@RequiredArgsConstructor` (le plus simple) :** donnez à l'attribut `private final` **le même nom que la méthode `@Bean`** (`private final RestClient externalRestClient;`).
+  - **Ou avec `@Primary` / `@Qualifier` :** annotez le bean principal avec `@Primary`, ou écrivez le constructeur à la main en plaçant `@Qualifier("externalRestClient")` sur son paramètre.
+:::
+
+### Configuration des timeouts
+
+Sans limite d'attente explicite, un service distant lent ou figé mobilise un thread du serveur jusqu'à saturation *(voir [Modèle d'exécution HTTP](/formation-api-rest/java/spring-boot/modele-execution-http/))*. Deux délais distincts doivent toujours être bornés : le **`connect-timeout`** (établissement de la connexion TCP, *fail-fast* si l'hôte est injoignable) et le **`read-timeout`** (attente maximale de la réponse HTTP).
+
+Par défaut, `RestClient` n'impose aucun `read-timeout`. **Cas général (recommandé) :** configurez les timeouts globalement dans `application.properties` :
+
+```properties title="application.properties"
+spring.http.clients.connect-timeout=5s
+spring.http.clients.read-timeout=10s
+```
+
+**Cas particulier (un seul client plus lent, ex. 30 s) :** surchargez la `ClientHttpRequestFactory` uniquement sur ce `RestClient` — construite **une seule fois** dans le constructeur du `@Service` ou dans un `@Bean RestClient` *(jamais dans la méthode appelée à chaque requête)* :
+
+```java
+ClientHttpRequestFactory requestFactory = ClientHttpRequestFactoryBuilder.jdk()
+    .build(HttpClientSettings.defaults()
+        .withTimeouts(Duration.ofSeconds(5), Duration.ofSeconds(30)));
+
+RestClient slowRestClient = builder
+    .baseUrl("https://api-lente.exemple.fr")
+    .requestFactory(requestFactory)
+    .build();
+```
+
+### Exemples de requêtes (`GET`, `POST`, authentification)
+
+Une fois `restClient` injecté dans votre service (via `@Bean RestClient` ou `RestClient.Builder`), les appels s'enchaînent de manière fluide :
+
+<Tabs>
+  <TabItem label="GET">
+```java
+// Sur un RestClient configuré avec baseUrl = "https://mocktarget.apigee.net"
+Person person = restClient.get()
+    .uri("/json")
+    .accept(MediaType.APPLICATION_JSON)
+    .retrieve()
+    .body(Person.class);
+```
+  </TabItem>
+  <TabItem label="POST">
+```java
+// Sur un RestClient configuré avec baseUrl = "https://jsonplaceholder.typicode.com"
+Person person = new Person();
+person.setFirstName("Jean");
+person.setLastName("Dupont");
+person.setCity("Paris");
+person.setState("FR");
+
+Person created = restClient.post()
+    .uri("/users")
+    .contentType(MediaType.APPLICATION_JSON)
+    .body(person)
+    .retrieve()
+    .body(Person.class);
+```
+  </TabItem>
+  <TabItem label="Authentification">
+```java
+// Mode Bearer
+Person personBearer = restClient.get()
+    .uri("/json")
+    .header("Authorization", "Bearer " + token)
+    .retrieve()
+    .body(Person.class);
+
+// Mode Basic
+Person personBasic = restClient.get()
+    .uri("/json")
+    .headers(headers -> headers.setBasicAuth("ID", "MDP"))
+    .retrieve()
+    .body(Person.class);
+```
+  </TabItem>
+</Tabs>
+
+### Appels en parallèle (`CompletableFuture`)
+
+Exécuter séquentiellement plusieurs appels réseau indépendants additionne leurs durées (**somme**). Les lancer en parallèle ramène le temps d'attente total à celui de l'appel le plus lent (**maximum**).
+
+En Spring Boot, `RestClient` est **purement synchrone** (il ne propose pas de méthode `.sendAsync(...)` comme `HttpClient`). Dans une application **Spring MVC**, inutile d'ajouter **`WebClient`** (`spring-boot-starter-webflux`, qui embarque Netty/Reactor et augmente la surface de CVE) juste pour faire des appels asynchrones : pour paralléliser plusieurs requêtes, il suffit d'utiliser **`CompletableFuture.supplyAsync(...)`** avec le `TaskExecutor` déjà fourni par Spring Boot (`applicationTaskExecutor`).
+
+```java title="PersonApiClient.java"
+@Service
+@RequiredArgsConstructor
+public class PersonApiClient {
+
+    private final RestClient personRestClient;
+    // Pool de threads fourni automatiquement par Spring Boot (aucune config requise)
+    private final TaskExecutor applicationTaskExecutor;
+
+    public List<Person> getDeuxPersonnesEnParallele() {
+        // 1. La 1re requête part en arrière-plan sans bloquer la suite
+        CompletableFuture<Person> appel1 = CompletableFuture.supplyAsync(
+            () -> personRestClient.get().uri("/persons/1").retrieve().body(Person.class),
+            applicationTaskExecutor
+        );
+
+        // 2. La 2e requête démarre tout de suite, sans attendre la réponse de la 1re
+        CompletableFuture<Person> appel2 = CompletableFuture.supplyAsync(
+            () -> personRestClient.get().uri("/persons/2").retrieve().body(Person.class),
+            applicationTaskExecutor
+        );
+
+        // 3. On attend la fin des deux appels (durée totale ≈ le plus lent des deux, et non la somme)
+        CompletableFuture.allOf(appel1, appel2).join();
+
+        return List.of(appel1.join(), appel2.join());
+    }
+}
+```
+
+- **Qu'est-ce que `TaskExecutor` (`applicationTaskExecutor`) ?** C'est l'interface Spring (extension de `java.util.concurrent.Executor`) qui gère un pool de threads prêt à l'emploi pour exécuter des tâches en arrière-plan. Spring Boot crée automatiquement ce bean sous le nom `applicationTaskExecutor` *(donner ce nom à l'attribut évite toute ambiguïté s'il existe d'autres exécuteurs dans le projet, par ex. avec `@Scheduled`)* : le passer à `CompletableFuture.supplyAsync(...)` évite de créer des threads à la main ou d'occuper le `ForkJoinPool` commun de la JVM.
+- **Pour `N` appels dynamiques** *(à partir d'une liste d'URL)* : appliquez le même principe avec un `.stream().map(url -> CompletableFuture.supplyAsync(..., applicationTaskExecutor)).toList()`, comme illustré plus bas avec `HttpClient`.
+- **Option haute concurrence :** ajouter `spring.threads.virtual.enabled=true` dans `application.properties` bascule automatiquement `applicationTaskExecutor` sur des Virtual Threads Java sans modifier le code.
+
+### Gestion des erreurs et exceptions
+
+Un appel HTTP aboutit toujours à l'une de ces **trois issues** : une réponse de succès (`2xx`), une réponse HTTP en erreur (`4xx` / `5xx`) à analyser ou traduire, ou une absence totale de réponse (timeout, coupure réseau, échec DNS).
+
+Avec Spring, contrairement à `HttpClient` du JDK (`IOException`, `InterruptedException`), **`RestClient` ne lève aucune exception vérifiée** (*checked*) : toutes ses exceptions héritent de `RestClientException` (`RuntimeException`) :
+
+| Situation | Comportement de `RestClient` | Comment la traiter |
+| :--- | :--- | :--- |
+| **1. Code retour OK (`2xx`)** | Désérialise la réponse | `.retrieve().body(Person.class)` *(ou `.toEntity(Person.class)` pour lire aussi le statut et les en-têtes)* |
+| **2. Retour HTTP en erreur (`4xx` / `5xx`)** | Lève `HttpClientErrorException` (`4xx`) ou `HttpServerErrorException` (`5xx`) | `.onStatus(...)` sur `.retrieve()`, ou `catch (RestClientResponseException ex)` |
+| **3. Pas de retour** *(timeout, coupure réseau, DNS, serveur injoignable)* | Lève `ResourceAccessException` *(aucune réponse HTTP reçue)* | `try / catch (ResourceAccessException ex)` *(non capturé par `.onStatus(...)`)* |
+
+Exemple complet combinant un traitement différencié des trois cas :
+
+```java
+try {
+    // 1. Code retour OK (2xx) : désérialisation directe en Person
+    return restClient.get()
+        .uri("/users/{id}", id)
+        .retrieve()
+        // 2. Retour en erreur (4xx / 5xx) : du plus précis au plus général
+        .onStatus(status -> status.value() == 404, (request, response) -> {
+            throw new PersonNotFoundException(id);
+        })
+        // Couvre tous les autres codes 4xx et 5xx (400..599 hors 404)
+        // Alternatives pour séparer les deux cas : HttpStatusCode::is4xxClientError et HttpStatusCode::is5xxServerError
+        .onStatus(HttpStatusCode::isError, (request, response) -> {
+            String body = new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8);
+            log.error("Erreur API externe [statut={}, corps={}]", response.getStatusCode(), body);
+            throw new ExternalApiException("Erreur API externe : HTTP " + response.getStatusCode());
+        })
+        .body(Person.class);
+} catch (ResourceAccessException ex) {
+    // 3. Pas de retour : serveur injoignable, timeout ou erreur I/O
+    throw new ServiceUnavailableException("Service externe temporairement indisponible", ex);
+}
+```
+
+:::note[Sans `.onStatus(...)` et sans `@RestControllerAdvice`, que se passe-t-il ?]
+- **Sans `.onStatus(...)` :** toute réponse `4xx` ou `5xx` lève par défaut une sous-classe de **`RestClientResponseException`** (`HttpClientErrorException` ou `HttpServerErrorException`), qui permet aussi de lire `ex.getStatusCode()` et `ex.getResponseBodyAsString()` dans un `catch`.
+- **Si l'exception remonte hors du contrôleur sans `@RestControllerAdvice` :**
+  - Si vous avez annoté votre exception avec **`@ResponseStatus(...)`** (voir [Gestion des erreurs](/formation-api-rest/java/api-rest/gestion-erreurs/)), Spring renvoie le code HTTP correspondant.
+  - À défaut (pour une `RestClientException` brute ou une `RuntimeException` sans `@ResponseStatus`), le gestionnaire d'erreur par défaut de Spring Boot (`/error`) prend le relais, logue la *stacktrace* et renvoie **`500 Internal Server Error`** au client de votre API — même si l'API externe avait répondu `404` ou `400`.
+:::
+
+## En Java standard (sans framework) : HttpClient
+
+### Requêtes synchrones (GET et POST)
+
+<Tabs>
+  <TabItem label="GET synchrone">
+```java
+public static void requeteGetSynchroneXmlJson(String path) throws Exception {
+    // requête en GET vers /xml ou /json que l'on récupère dans un String
+    HttpClient httpClient = HttpClient.newBuilder()
+        .proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080)))
+        .build();
+    HttpRequest httpRequest = HttpRequest.newBuilder()
+        .uri(URI.create("https://mocktarget.apigee.net" + path)).GET().build();
+    HttpResponse<String> response = httpClient.send(httpRequest, BodyHandlers.ofString());
+    System.out.println(response.statusCode()); // 200
+    System.out.println(response.headers().allValues("content-type")); // [application/xml; charset=utf-8] ou [application/json; charset=utf-8]
+    System.out.println(response.body()); // le Person en XML ou JSON
+
+    // même chose avec récupération du body dans un InputStream
+    HttpResponse<InputStream> responseStream = httpClient.send(httpRequest, BodyHandlers.ofInputStream());
+    String contentType = responseStream.headers().firstValue("Content-Type").orElse("");
+    if (contentType.contains("application/xml")) {
+        JAXBContext jc = JAXBContext.newInstance(Person.class);
+        Person person = (Person) jc.createUnmarshaller().unmarshal(responseStream.body());
+        System.out.println(person); // Person [firstName=John, lastName=Doe, city=San Jose, state=CA]
+    } else if (contentType.contains("application/json")) {
+        // En production, partager une instance static final : JsonMapper est thread-safe et coûteux à créer
+        JsonMapper mapper = new JsonMapper();
+        Person person = mapper.readValue(responseStream.body(), Person.class);
+        System.out.println(person); // Person [firstName=John, lastName=Doe, city=San Jose, state=CA]
+    } else {
+        throw new IllegalStateException("On veut du XML ou du JSON !");
+    }
+}
+```
+  </TabItem>
+  <TabItem label="POST synchrone">
+```java
+// En production, partager une instance static final : JsonMapper est thread-safe et coûteux à créer
+JsonMapper mapper = new JsonMapper();
+Person person = new Person();
+person.setFirstName("Jean");
+person.setLastName("Dupont");
+person.setCity("Paris");
+person.setState("FR");
+String personJson = mapper.writeValueAsString(person);
+
+HttpClient httpClient = HttpClient.newBuilder()
+    .proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080)))
+    .build();
+HttpRequest httpRequest = HttpRequest.newBuilder()
+    .header("Accept", "application/json")
+    .header("Content-Type", "application/json")
+    .uri(URI.create("https://jsonplaceholder.typicode.com/users"))
+    .POST(BodyPublishers.ofString(personJson)).build();
+HttpResponse<String> response = httpClient.send(httpRequest, BodyHandlers.ofString());
+System.out.println(response.body());
+System.out.println();
+
+HttpResponse<InputStream> responseStream = httpClient.send(httpRequest, BodyHandlers.ofInputStream());
+try (BufferedReader reader = new BufferedReader(new InputStreamReader(responseStream.body(), Charset.defaultCharset()))) {
+    String line;
+    while ((line = reader.readLine()) != null) {
+        System.out.println(line);
+    }
+}
+```
+  </TabItem>
+</Tabs>
+
+### Requêtes asynchrones (`sendAsync`)
+
+<Tabs>
+  <TabItem label="GET asynchrone">
+```java
+HttpClient httpClient = HttpClient.newBuilder()
+    .proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080)))
+    .build();
+HttpRequest httpRequest = HttpRequest.newBuilder().header("Accept", "application/json")
+    .uri(URI.create("https://mocktarget.apigee.net/json")).GET().build();
+
+System.out.println(LocalDateTime.now()); // t0 : avant l'envoi
+// Non bloquant : sendAsync lance la requête en arrière-plan et rend la main immédiatement
+CompletableFuture<HttpResponse<String>> cfResponse = httpClient.sendAsync(httpRequest, BodyHandlers.ofString());
+System.out.println(LocalDateTime.now()); // t1 ≈ t0 (quelques ms) : le thread n'est pas bloqué
+
+// ... on peut exécuter d'autres traitements ici pendant que la requête s'exécute ...
+
+// Bloquant : on attend explicitement que la réponse soit disponible
+HttpResponse<String> response = cfResponse.join();
+System.out.println(LocalDateTime.now()); // t2 : inclut la durée de l'appel réseau
+System.out.println(response.statusCode()); // 200
+System.out.println(response.headers().allValues("content-type"));
+System.out.println(response.body());
+```
+
+**Différence avec `send(...)` (synchrone)** : `send(...)` bloque le thread dès l'appel jusqu'à réception de la réponse. Avec `sendAsync(...)`, l'envoi est **non bloquant** (le `CompletableFuture` est retourné tout de suite) et le programme ne bloque qu'au moment de `.join()`.
+
+  </TabItem>
+  <TabItem label="Multiples requêtes en parallèle">
+```java
+HttpClient httpClient = HttpClient.newBuilder()
+    .proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080)))
+    .build();
+List<String> urls = List.of(
+    "https://mocktarget.apigee.net/user?user=Alice",
+    "https://mocktarget.apigee.net/user?user=Bob",
+    "https://mocktarget.apigee.net/user?user=Charlie",
+    "https://mocktarget.apigee.net/user?user=David",
+    "https://mocktarget.apigee.net/user?user=Eve");
+
+System.out.println(LocalDateTime.now()); // t0 : avant lancement
+// Non bloquant : les 5 requêtes partent en parallèle quasi instantanément
+List<CompletableFuture<HttpResponse<String>>> cfResponses = urls.stream()
+    .map(url -> httpClient.sendAsync(
+        HttpRequest.newBuilder().uri(URI.create(url)).GET().build(),
+        BodyHandlers.ofString())
+    ).toList();
+System.out.println(LocalDateTime.now()); // t1 ≈ t0
+
+// Bloquant : on attend que TOUTES les requêtes soient terminées
+CompletableFuture<Void> combinedCF = CompletableFuture.allOf(cfResponses.toArray(new CompletableFuture[0]));
+combinedCF.join();
+System.out.println(LocalDateTime.now()); // t2 : temps ≈ durée de la requête la plus lente
+
+// Toutes les réponses sont déjà arrivées : join() retourne immédiatement
+for (CompletableFuture<HttpResponse<String>> completableFuture : cfResponses) {
+    System.out.println(completableFuture.join().body());
+}
+System.out.println(LocalDateTime.now()); // t3 ≈ t2
+```
+
+**Gain par rapport à `N` appels synchrones** : si chaque appel réseau prend ~200 ms, 5 appels **synchrones** s'enchaînent les uns après les autres et prennent environ **5 × 200 ms = 1 000 ms** *(somme des durées)*. En **asynchrone**, les 5 requêtes s'exécutent en parallèle : le temps total correspond environ à **la requête la plus lente (~200 ms)** au lieu de la somme.
+
+  </TabItem>
+</Tabs>
+
+### Authentification (Basic et Bearer)
+
+<Tabs>
+  <TabItem label="Mode Basic">
+```java
+String idMdp = "ID" + ":" + "MDP";
+HttpClient httpClient = HttpClient.newBuilder()
+    .proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080)))
+    .build();
+HttpRequest httpRequest = HttpRequest.newBuilder()
+    .header("Accept", "application/json")
+    .header("Authorization", "Basic " + Base64.getEncoder().encodeToString(idMdp.getBytes()))
+    .uri(URI.create("URL_API")).GET().build();
+HttpResponse<String> response = httpClient.send(httpRequest, BodyHandlers.ofString());
+System.out.println(response.statusCode());
+System.out.println(response.headers().allValues("content-type"));
+System.out.println(response.body());
+```
+  </TabItem>
+  <TabItem label="Mode Bearer">
+```java
+HttpClient httpClient = HttpClient.newBuilder()
+    .proxy(ProxySelector.of(new InetSocketAddress("proxy-rie.http.insee.fr", 8080)))
+    .build();
+HttpRequest httpRequest = HttpRequest.newBuilder()
+    .header("Accept", "application/json")
+    .header("Authorization", "Bearer " + "CONTENU_BEARER")
+    .uri(URI.create("URL_API")).GET().build();
+HttpResponse<String> response = httpClient.send(httpRequest, BodyHandlers.ofString());
+```
+  </TabItem>
+</Tabs>
+
+## Approche historique : HttpURLConnection
+
+:::note[Code legacy]
+`HttpURLConnection` est l'API historique de Java (antérieure à Java 11). **Elle n'est plus recommandée pour de nouveaux développements** : préférez `HttpClient` en Java standard ou `RestClient` dans un projet Spring. Ces exemples sont conservés à titre informatif pour faciliter la lecture d'applications existantes.
+:::
+
+<details>
+<summary>Voir les exemples avec HttpURLConnection (GET et POST)</summary>
+
+#### Requête HTTP en GET
+
+```java
+System.setProperty("http.proxyHost", "proxy-rie.http.insee.fr");
+System.setProperty("http.proxyPort", "8080");
+
+// requête en GET avec réponse en XML
+URL url = URI.create("https://mocktarget.apigee.net/xml").toURL();
+HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+connection.setRequestMethod("GET");
+InputStream response = connection.getInputStream();
+JAXBContext jc = JAXBContext.newInstance(Person.class);
+Person person = (Person) jc.createUnmarshaller().unmarshal(response);
+connection.disconnect();
+System.out.println(person);
+System.out.println(connection.getResponseCode()); // 200
+System.out.println(connection.getContentType()); // application/xml; charset=utf-8
+
+// requête en GET avec réponse en JSON
+URL url = URI.create("https://mocktarget.apigee.net/json").toURL();
+HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+connection.setRequestMethod("GET");
+InputStream response = connection.getInputStream();
+JsonMapper mapper = new JsonMapper();
+Person person = mapper.readValue(response, Person.class);
+connection.disconnect();
+System.out.println(person);
+```
+
+#### Requête HTTP en POST
+
+```java
+Person person = new Person();
+person.setFirstName("Jean");
+person.setLastName("Dupont");
+person.setCity("Paris");
+person.setState("FR");
+JsonMapper mapper = new JsonMapper();
+URL url = URI.create("https://jsonplaceholder.typicode.com/users").toURL();
+HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+connection.setRequestMethod("POST");
+connection.setRequestProperty("Accept", "application/json");
+connection.setRequestProperty("Content-Type", "application/json");
+connection.setDoOutput(true);
+mapper.writeValue(connection.getOutputStream(), person);
+
+InputStream response = connection.getInputStream();
+try (BufferedReader reader = new BufferedReader(new InputStreamReader(response, Charset.defaultCharset()))) {
+    String line;
+    while ((line = reader.readLine()) != null) {
+        System.out.println(line);
+    }
+}
+connection.disconnect();
+```
+
+</details>

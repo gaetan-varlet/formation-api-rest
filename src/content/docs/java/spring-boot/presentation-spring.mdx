@@ -1,0 +1,77 @@
+---
+title: "Présentation de l'univers Spring"
+---
+
+import { CardGrid } from '@astrojs/starlight/components';
+import Card from '../../../../components/Card.astro';
+
+## L'univers Spring
+
+Spring est un framework libre pour concevoir des applications Java. Il s'occupe de la plomberie et de l'exécution globale de l'application, ce qui permet aux développeurs de se concentrer sur la configuration du projet et les traitements métiers.
+
+Plutôt qu'un bloc monolithique, Spring est un **écosystème modulaire** composé de briques complémentaires :
+
+<div class="card-grid-3">
+<CardGrid>
+  <Card title="Spring Core" icon="puzzle">
+    Le cœur du framework : gère la création et le cycle de vie des objets (*beans*) via l'injection de dépendances (`@Autowired`, `@Service`, `@Repository`, `@Controller`…).
+  </Card>
+  <Card title="Spring MVC" icon="api">
+    La couche web : permet de construire des applications web et des API REST basées sur l'API Servlet.
+  </Card>
+  <Card title="Spring Data" icon="storage">
+    La couche d'accès aux données : simplifie et unifie les échanges avec les bases de données (SQL/JPA, NoSQL…).
+  </Card>
+  <Card title="Spring Security" icon="security">
+    La sécurité applicative : fournit l'authentification, la gestion des rôles/autorisations et la protection des requêtes HTTP.
+  </Card>
+  <Card title="Spring Boot" icon="springboot">
+    Le point d'entrée moderne : assemble et auto-configure les briques précédentes pour démarrer une application rapidement, avec un serveur Tomcat embarqué par défaut.
+  </Card>
+  <Card title="Spring Batch" icon="layers">
+    Les traitements par lots (*batchs*) complexes : lecture, transformation et écriture de gros volumes avec suivi et reprise sur erreur. On peut toutefois s'en passer pour des traitements par lots simples, qu'on réalise directement avec Spring Boot et Spring Data.
+  </Card>
+</CardGrid>
+</div>
+
+## Cycle de vie et versionnage de Spring Boot
+
+Format : `MAJOR.MINOR.PATCH` (*Semantic Versioning*) :
+
+| Type | Contenu et socle | Cadence et support |
+| --- | --- | --- |
+| **Majeure** (`X.0.0`) | *Breaking changes*, refonte d'architecture, suppression des éléments dépréciés et changement de socle (ex. SB2 : Java 8, SB3 : passage à `jakarta.*`) | Tous les 3 à 4 ans |
+| **Mineure** (`x.Y.0`) | Nouvelles fonctionnalités, nouvelles auto-configurations, annonces de dépréciations (rétrocompatible) | **Tous les 6 mois** (mai et novembre) — **12 mois** de support gratuit par branche |
+| **Patch** (`x.y.Z`) | Corrections de bugs, correctifs de sécurité (CVE) et mises à jour de dépendances (aucune nouvelle fonctionnalité) | Mensuelle (ou en urgence sur faille critique *zero-day*) |
+
+:::caution[Conséquence pour la production]
+Avec une sortie mineure tous les 6 mois et 12 mois de support gratuit par branche, une équipe dispose en pratique d'une fenêtre de **6 mois** après la sortie d'une nouvelle version mineure pour migrer en production et continuer à recevoir les correctifs de sécurité.
+:::
+
+## Spring Boot : les principes
+
+- **Les starters** :
+  - Un starter est un ensemble cohérent de dépendances prêt à l'emploi (par exemple, le starter web embarque *Spring MVC*, *Jackson*, *Tomcat*…).
+  - Plus besoin de gérer individuellement la version de chaque bibliothèque : seule la version du starter parent pilote les versions compatibles de toutes les dépendances.
+- **L'auto-configuration** :
+  - Configure automatiquement l'application à partir des bibliothèques détectées dans le *classpath*.
+  - Supprime les anciens fichiers de configuration XML (`appconfig-mvc.xml`, `web.xml`, `persistence.xml`).
+
+## Les principaux starters
+
+### Starters « métiers »
+
+- **Spring Web** : création d'API REST (Spring MVC, Jackson, serveur Tomcat embarqué).
+- **Spring Data JPA** : couche d'accès aux données (Hibernate, Spring Data, pool de connexions HikariCP).
+
+### Outillage développeur
+
+- **Lombok** : élimine le code répétitif (génération des getters, setters, constructeurs à la compilation).
+- **Spring Boot DevTools** : confort de développement (redémarrage rapide lors des modifications de code, désactivé automatiquement en production).
+
+### Bases de données
+
+- **H2 Database** : base embarquée en mémoire, démarrage immédiat sans installer de serveur SQL pour travailler en local ou en test.
+- **PostgreSQL** : base relationnelle d'entreprise via le driver `postgresql` pour les environnements hors-prod et production.
+
+Dans cette formation, nous utilisons **H2** car nous restons sur du JPA et du SQL standard. Dès que l'on sort du SQL standard ou que l'on exploite des spécificités PostgreSQL, H2 atteint toutefois ses limites *(voir [Base de données dans les tests](/formation-api-rest/java/tests/bdd-tests/))*.

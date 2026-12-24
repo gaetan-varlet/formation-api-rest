@@ -14,7 +14,8 @@
     "@astrojs/rss": "^4.0.19",
     "@astrojs/starlight": "^0.43.2",
     "astro": "^7.4.13",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "starlight-sidebar-topics": "^0.9.0"
   },
   "devDependencies": {
     "@iconify-json/devicon": "^1.2.86",

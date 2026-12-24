@@ -11,7 +11,7 @@ Ce dépôt est un **support de formation statique**, pas un portail sur mesure c
 - **Utiliser en priorité les composants et mécanismes natifs de Starlight** : `<CardGrid>`, `<Card>`, `<LinkCard>`, `<Tabs>` / `<TabItem>`, `<Steps>`, `<Badge>`, encadrés Markdown `:::note` / `:::tip` / `:::caution` / `:::danger`, `sidebar` déclarative dans `astro.config.mjs` et recherche Pagefind par défaut.
 - **Éviter le code personnalisé superflu** : ne pas réécrire de composants de grilles, de cartes, de barre de titre ou de surcharges de mise en page Starlight (`components: { ... }`), et ne pas accumuler de CSS sur mesure quand le style natif Starlight convient.
 - **Rester minimal lorsqu'un besoin spécifique existe** : n'ajouter du code dans `src/components/`, `src/utils/` ou `src/styles/custom.css` que si aucun comportement natif ne le couvre, sous forme d'adaptation légère réutilisant les composants et variables CSS Starlight (`--sl-*`).
-- **Documenter le code et la configuration** : tout code spécifique (`src/components/`, `src/utils/`, `src/pages/`, `src/styles/custom.css`) ou option ajoutée dans `astro.config.mjs` doit être brièvement commenté en français pour expliquer *pourquoi* il existe.
+- **Documenter le code et la configuration** : tout code spécifique (`src/components/`, `src/utils/`, `src/pages/`, `src/starlight/`, `src/styles/custom.css`) ou option ajoutée dans `astro.config.mjs` doit être brièvement commenté en français pour expliquer *pourquoi* il existe.
 
 ---
 
@@ -31,13 +31,22 @@ Ce dépôt est un **support de formation statique**, pas un portail sur mesure c
 
 ## 3. Structure du contenu et navigation
 
-- **Organisation des cours :** les 8 modules sont dans `src/content/docs/` (`fondamentaux/`, `spring-boot/`, `api-rest/`, `acces-donnees/`, `fichiers/`, `securite/`, `tests/`, `deploiement/`).
+- **Organisation des cours :** `src/content/docs/` est découpé en 3 espaces alignés sur les URLs et la navigation :
+  - `fondamentaux/` : tronc commun agnostique du langage (`introduction`, `protocole-http`, `architecture`) ;
+  - `java/` : parcours Java / Spring Boot (`spring-boot/`, `api-rest/`, `acces-donnees/`, `fichiers/`, `securite/`, `tests/`, `deploiement/`) ;
+  - `python/` : parcours Python / FastAPI (`fastapi/`, `acces-donnees/`, etc.).
 - **Navigation dans la sidebar (`astro.config.mjs`) :**
-  - L'ordre des pages et les liens *Précédent / Suivant* sont définis explicitement dans le tableau `sidebar` de `astro.config.mjs`. Toute nouvelle page doit y être déclarée via son `slug`.
-- **Rester en `.md` par défaut :** n'utiliser `.mdx` que lorsque la page importe réellement un composant (`<Tabs>`, `<Steps>`, `<Card>`, `<TechIcon>`, `<Badge>`, etc.). Lors de la conversion d'une page `.md` en `.mdx`, toujours supprimer l'ancien fichier `.md` pour éviter les doublons.
+  - Les parcours sont cloisonnés avec `starlight-sidebar-topics` (un onglet par parcours, `link` défini **sans** le préfixe `/formation-api-rest`).
+  - L'ordre des pages et les liens *Précédent / Suivant* sont définis explicitement dans le tableau `items` de chaque parcours. Toute nouvelle page doit y être déclarée via son `slug`.
+- **Contenus partagés entre parcours (`src/partials/`) :**
+  - **Arborescence miroir par domaine :** ranger chaque bloc commun dans un unique fichier `src/partials/<domaine>/<concept>.md`, nommé d'après le **concept agnostique** (jamais d'après un outil ou framework).
+  - **Extraction au fil de l'eau :** ne créer un partial qu'au moment où un deuxième parcours en a réellement besoin (sauf page quasi 100 % conceptuelle déjà prévue des deux côtés).
+  - **Étanchéité des liens et médias :** aucun lien interne vers `/java/` ou `/python/` dans un partial (liens externes ou `/formation-api-rest/fondamentaux/.../` uniquement). Les chemins d'images relatifs sont résolus par Astro depuis le fichier partial lui-même.
+  - **Rendu et sommaire automatiques :** `markdown.processedDirs` (`['./src/partials']`) active les encadrés `:::` et ancres Starlight dans les partials, et `src/starlight/merge-partial-toc.ts` fusionne automatiquement leurs titres (`getHeadings()`) dans le sommaire de droite.
+- **Rester en `.md` par défaut :** n'utiliser `.mdx` que lorsque la page importe réellement un composant ou un partial (`<Tabs>`, `<Steps>`, `<Card>`, `<TechIcon>`, `<Badge>`, `<MonPartial />`, etc.). Lors de la conversion d'une page `.md` en `.mdx`, toujours supprimer l'ancien fichier `.md` pour éviter les doublons.
 - **Niveaux de titres :** Starlight génère le `<h1>` à partir du `title` du frontmatter. Dans le corps des pages, commencer par `##` (`H2`) puis `###` (`H3`) sans saut de niveau.
-- **Liens internes :** toujours préfixer par `/formation-api-rest/...` avec slash final (ex. `/formation-api-rest/spring-boot/presentation-spring/`).
-- **Images et schémas :** placer les assets dans `src/assets/images/` et les référencer en chemin relatif depuis le Markdown (ex. `../../../assets/images/client-serveur.svg`).
+- **Liens internes :** toujours préfixer par `/formation-api-rest/...` avec slash final (ex. `/formation-api-rest/java/spring-boot/presentation-spring/`).
+- **Images et schémas :** placer les assets dans `src/assets/images/` et les référencer en chemin relatif depuis le Markdown (ex. `../../../assets/images/client-serveur.svg` depuis `fondamentaux/`, `../../../../assets/images/...` depuis `java/<module>/` ou `python/<module>/`).
 
 ---
 

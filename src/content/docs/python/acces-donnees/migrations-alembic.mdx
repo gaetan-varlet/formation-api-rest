@@ -1,0 +1,17 @@
+---
+title: "Migrations de schéma SQL (Alembic)"
+---
+
+import MigrationsSql from '../../../../partials/acces-donnees/migrations-sql.md';
+
+:::caution[Page en construction]
+Cette page pose uniquement les principes des migrations de schéma SQL versionnées — elle partage le même bloc de principes que la fiche Java / Flyway afin d'éviter toute duplication. La mise en œuvre pratique avec FastAPI, SQLAlchemy et Alembic sera complétée ultérieurement.
+:::
+
+<MigrationsSql />
+
+## Mise en œuvre avec FastAPI, SQLAlchemy et Alembic *(à venir)*
+
+Dans l'écosystème Python / FastAPI, **Alembic** est l'outil de migration de référence associé à SQLAlchemy retenu dans ce support (un framework tout-en-un comme Django embarque son propre système de migrations).
+
+*Section à compléter ultérieurement : initialisation du dépôt de migrations (`alembic init`), arborescence `alembic/versions/`, table d'historique `alembic_version`, branchement des métadonnées SQLAlchemy (`Base.metadata`) et de l'URL de connexion via `pydantic-settings`, génération d'une révision à relire (`alembic revision --autogenerate`), application (`alembic upgrade head`), adoption sur une base existante (`alembic stamp head`) et exécution en CI ou dans un job dédié sous Kubernetes.*

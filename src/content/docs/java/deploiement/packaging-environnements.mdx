@@ -1,0 +1,122 @@
+---
+title: "Packaging et configuration par environnement"
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Configuration par environnement (livrable unique)
+
+La bonne pratique consiste à produire un **livrable unique, autonome et immuable** (*build once, deploy everywhere*) : un seul `.jar` ou une seule image conteneur identique sur tous les environnements (`dev`, `recette`, `prod`). La configuration propre à chaque environnement est injectée au démarrage via des **variables d'environnement** ou un fichier externe — ce que l'on valide en recette est ainsi strictement identique au livrable déployé en production.
+
+:::tip[Vérifier les propriétés résolues au démarrage]
+Pour contrôler en recette ou en production quelles valeurs ont effectivement été chargées par cet environnement tout en masquant les secrets dans les logs, consultez la fiche dédiée [Logger les propriétés au démarrage](/formation-api-rest/java/spring-boot/properties-logger/).
+:::
+
+## Packager et exécuter le JAR
+
+Générez le livrable dans le dossier `target/` (ajoutez `-DskipTests` pour ignorer les tests) :
+
+```bash
+mvn clean package
+```
+
+Exécutez le JAR produit avec son serveur Tomcat embarqué :
+
+```bash
+java -jar target/mon-application.jar
+```
+
+Pour surcharger des propriétés au lancement du JAR (options `-D` **avant** `-jar`, ou arguments `--` après) :
+
+```bash
+java -DmonNom=Varlet -Dformationapirest.environnement=Toto -jar target/mon-application.jar
+```
+
+:::tip[Comparaison avec le lancement en local (`mvn spring-boot:run`)]
+Avec `java -jar`, les options `-D` ou `--` s'appliquent directement à la JVM / à Spring Boot. En développement local avec Maven, il faut en revanche encapsuler les arguments via `-Dspring-boot.run.arguments="..."`, sinon `-D...` est consommé par Maven et non par votre application :
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.arguments="--formationapirest.environnement=Toto --monNom=Varlet"
+```
+:::
+
+## Construction des livrables (JAR exécutable vs bibliothèque)
+
+<Tabs>
+<TabItem label="JAR exécutable (par défaut)">
+
+Par défaut, **Spring Boot Maven Plugin** produit un *fat JAR* contenant vos classes compilées **et** toutes les dépendances nécessaires à l'exécution :
+
+```xml title="pom.xml"
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-maven-plugin</artifactId>
+        </plugin>
+    </plugins>
+</build>
+```
+
+:::caution[Non réutilisable comme bibliothèque Maven]
+Dans un *fat JAR* Spring Boot, vos classes sont placées dans `/BOOT-INF/classes` au lieu de la racine du JAR. Si un autre projet importe ce JAR en dépendance Maven, **la compilation échouera**.
+:::
+
+</TabItem>
+<TabItem label="JAR bibliothèque + exécutable">
+
+Si un autre projet doit importer les classes de ce projet comme dépendance, ajoutez `<classifier>exec</classifier>` : Maven générera **à la fois** un JAR classique léger (pour les autres projets) et un JAR suffixé `-exec.jar` (exécutable avec `java -jar`) :
+
+```xml title="pom.xml"
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-maven-plugin</artifactId>
+            <executions>
+                <execution>
+                    <id>repackage</id>
+                    <configuration>
+                        <classifier>exec</classifier>
+                    </configuration>
+                </execution>
+            </executions>
+        </plugin>
+    </plugins>
+</build>
+```
+
+</TabItem>
+</Tabs>
+
+## Activer la compression des réponses HTTP
+
+Compresser à la volée (`gzip`) les réponses JSON ou texte volumineuses réduit la bande passante et accélère le transfert réseau lorsque le client l'accepte (`Accept-Encoding`).
+
+Avec Spring Boot, cette option est disponible uniquement lorsque l'application tourne avec un serveur embarqué (Tomcat, Jetty, Undertow) :
+
+```properties title="src/main/resources/application.properties"
+server.compression.enabled=true
+```
+
+Par défaut, la compression s'applique dès **2 Ko** (`server.compression.min-response-size=2048`) sur les formats texte courants (JSON, HTML, XML, CSS, JS — personnalisables via `server.compression.mime-types`).
+
+*(Alternative si vous déployez en `.war` sur un serveur externe : il est aussi possible d'écrire un filtre de compression HTTP — voir [la section sur les filtres](/formation-api-rest/java/securite/filtres/).)*
+
+## À savoir : les profils Spring Boot
+
+:::caution[À utiliser avec parcimonie]
+Avec l'approche « livrable unique + variables d'environnement », **vous n'avez généralement pas besoin de profils** pour gérer vos environnements (`dev`, `recette`, `prod`). Évitez en particulier de stocker des fichiers `application-prod.properties` versionnés dans Git.
+
+De même, pour activer ou désactiver une classe selon le contexte, préférez `@ConditionalOnProperty` ou `@ConditionalOnExpression` (vus dans [Configuration externalisée (Spring Boot)](/formation-api-rest/java/spring-boot/configuration-spring-boot/)) plutôt que `@Profile(...)`.
+
+Les profils restent toutefois pratiques ponctuellement, par exemple pour activer une configuration dédiée au développement local (`application-local.properties`) :
+:::
+
+```bash
+# Activation d'un profil via argument au lancement du JAR
+java -jar target/mon-application.jar --spring.profiles.active=local
+
+# Ou via variable d'environnement
+SPRING_PROFILES_ACTIVE=local java -jar target/mon-application.jar
+```

@@ -90,7 +90,7 @@ export async function GET(context: APIContext) {
 
 	return rss({
 		title: 'Formation API REST',
-		description: 'Support de formation pour concevoir, tester, sécuriser et déployer des API REST avec Spring Boot.',
+		description: 'Support de formation pour concevoir, tester, sécuriser et déployer des API REST.',
 		site: new URL(baseUrl, context.site),
 		customData: '<language>fr</language>',
 		items,
