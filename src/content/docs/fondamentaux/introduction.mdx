@@ -24,27 +24,14 @@ Exemple public pour tester : [JSONPlaceholder](https://jsonplaceholder.typicode.
 - Les formats **JSON** et **XML** permettent de stocker et d'échanger des données textuelles de manière structurée.
 - Le **JSON** est plus léger et constitue aujourd'hui le standard largement majoritaire pour les API REST.
 
-### Objet Java source
+### Exemple de modèle de données
 
-```java title="Personne.java"
-@XmlRootElement
-public class Personne {
-    private String prenom;
-    private Integer age;
-    private Adresse adresse;
-}
-
-@XmlRootElement
-public class Adresse {
-    private String nomCommune;
-    private String codePostal;
-}
-```
+![Modèle de données : une Personne composée de prenom (chaîne), age (entier) et adresse (objet imbriqué Adresse contenant nomCommune et codePostal, deux chaînes).](../../../assets/images/modele-personne.svg)
 
 ### Comparaison des rendus JSON et XML
 
 <Tabs>
-  <TabItem label="Objet (Personne)">
+  <TabItem label="Objet (une personne)">
   <div class="compare-grid">
 
 ```json title="JSON"
@@ -71,7 +58,7 @@ public class Adresse {
 
   </div>
   </TabItem>
-  <TabItem label="Collection (List<Personne>)">
+  <TabItem label="Collection (plusieurs personnes)">
   <div class="compare-grid">
 
 ```json title="JSON"

@@ -7,7 +7,7 @@ title: "Architecture"
 Une architecture **REST** (*REpresentational State Transfer*) repose notamment sur les principes suivants :
 
 - **Séparation client-serveur :** le client gère l'interface utilisateur et le serveur expose les données et la logique métier.
-- **Sans état (*stateless*) :** contrairement à une application web classique avec session serveur (`HttpSession` via cookie), l'API respecte strictement la nature sans état d'HTTP et ne conserve aucune session client en mémoire entre deux requêtes. Comment s'en passer ?
+- **Sans état (*stateless*) :** contrairement à une application web classique avec session serveur stockée en mémoire (via cookie), l'API respecte strictement la nature sans état d'HTTP et ne conserve aucune session client en mémoire entre deux requêtes. Comment s'en passer ?
   - **Pour l'identité et les droits :** chaque requête est auto-porteuse et fournit elle-même un jeton (ex. JWT dans l'en-tête `Authorization: Bearer ...`), que le serveur valide sans rien garder en mémoire.
   - **Pour les données métier (panier, filtres, brouillon…) :** l'état reste soit **côté client** (interface front-end, paramètres d'URL), soit **persisté en base de données** en tant que ressource à part entière (ex. `POST /paniers`). N'importe quelle instance du serveur peut ainsi répondre à la requête suivante, ce qui facilite la mise à l'échelle.
 - **Orientation ressources :** les données sont modélisées en ressources identifiées par des URI et manipulées via les méthodes standards du protocole HTTP.
@@ -36,15 +36,15 @@ En pratique, la grande majorité des API REST modernes visent le **Niveau 2** (r
 ### Fonctionnement interne comparé
 
 - **Architecture classique (monolithique — rendu côté serveur) :**
-  1. Le navigateur demande une page (`GET /etudiants`) au serveur applicatif (Tomcat).
+  1. Le navigateur demande une page (`GET /etudiants`) au serveur applicatif (ex : Tomcat).
   2. Le serveur interroge la base de données (`SQL SELECT...`).
-  3. Un moteur de templates côté serveur (JSP, Thymeleaf) assemble les données et le gabarit pour fabriquer la page HTML.
+  3. Un moteur de templates côté serveur (ex : JSP, Thymeleaf) assemble les données et le gabarit pour fabriquer la page HTML.
   4. Le serveur renvoie la **page HTML complète** (structure + données) : le navigateur recharge toute la page à chaque navigation.
 
 - **Architecture découplée (SPA + API REST) :**
   1. **Chargement initial :** le navigateur télécharge les fichiers statiques de l'interface (bundle JS/CSS React, Vue…) depuis un serveur statique (Apache, Nginx).
-  2. **À chaque interaction :** l'application front-end exécute un appel API asynchrone vers le back-end Spring Boot (`GET /api/etudiants`).
-  3. Le serveur API interroge PostgreSQL, exécute le traitement métier et sérialise les données (`DTO → JSON`), sans produire de HTML.
+  2. **À chaque interaction :** l'application front-end exécute un appel API asynchrone vers le back-end API (Spring Boot, FastAPI : `GET /api/etudiants`).
+  3. Le serveur API interroge la base de données (ex : PostgreSQL), exécute le traitement métier et sérialise les données structurées (ex : DTO / schéma → JSON), sans produire de HTML.
   4. Le navigateur reçoit ce **JSON léger** et met à jour dynamiquement uniquement la partie concernée de la page (DOM), sans rechargement complet.
 
 ### Les apports de l'architecture découplée

@@ -203,21 +203,15 @@ Un type MIME s'écrit `type/sous-type`, parfois suivi d'un paramètre comme `; c
 *(Voir aussi la [liste des types MIME sur MDN](https://developer.mozilla.org/fr/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Complete_list_of_MIME_types).)*
 
 - **Différence entre `application/x-www-form-urlencoded` et les formats `text/*` :** les types `text/*` (`text/plain`, `text/html`, `text/csv`) transportent du contenu textuel lisible tel quel (texte libre, balisage HTML ou tableau CSV) et ont besoin de `; charset=UTF-8` pour les accents. À l'inverse, `application/x-www-form-urlencoded` transporte des données structurées en paires `clé=valeur` séparées par `&` dont les caractères spéciaux et accentués sont encodés en pourcentage comme dans une URL (`+` ou `%20` pour les espaces, `%C3%A9` pour `é`) afin d'être décodées automatiquement côté serveur.
-- **Quand `application/x-www-form-urlencoded` est-il utilisé ?** C'est le format par défaut envoyé par les formulaires HTML (`<form method="post">`) dans les **applications web classiques rendues côté serveur** (JSP, Thymeleaf, PHP…), ainsi que dans certains appels techniques du protocole **OAuth2 / OpenID Connect** (ex. demande de jeton sur `/token` auprès de Keycloak). En revanche, dans une architecture moderne **front SPA (React, Vue…) + API REST Spring Boot**, on ne l'utilise quasiment jamais pour les endpoints métiers : les échanges passent par **`application/json`** (et par `multipart/form-data` pour l'envoi de fichiers).
+- **Quand `application/x-www-form-urlencoded` est-il utilisé ?** C'est le format par défaut envoyé par les formulaires HTML (`<form method="post">`) dans les **applications web classiques rendues côté serveur** (ex. JSP, Thymeleaf, Jinja, PHP…), ainsi que dans certains appels techniques du protocole **OAuth2 / OpenID Connect** (ex. demande de jeton sur `/token` auprès d'un serveur d'authentification comme Keycloak). En revanche, dans une architecture moderne **front SPA (React, Vue…) + API REST**, on ne l'utilise quasiment jamais pour les endpoints métiers : les échanges passent par **`application/json`** (et par `multipart/form-data` pour l'envoi de fichiers).
 
 :::tip[Quand préciser `; charset=UTF-8` ?]
 - **Inutile** pour `application/json` (UTF-8 implicite), `application/xml` (encodage porté dans le prologue `<?xml ...?>`), `application/x-www-form-urlencoded` (encodage UTF-8 puis `%XX` par défaut) et les formats binaires (`application/pdf`, images…).
 - **Utile pour les formats `text/*`** (`text/plain`, `text/html`, `text/csv`) afin que les navigateurs et clients HTTP décodent correctement les accents (au lieu de retomber sur *ISO-8859-1*).
-- **En pratique avec Spring Boot :** Spring Boot gère déjà UTF-8 automatiquement lorsque votre endpoint retourne un objet ou une `String`. Il reste nécessaire de le préciser dès que vous écrivez directement dans `HttpServletResponse` (ex. Servlet Java EE) ou pour un export brut (`byte[]`, flux `StreamingResponseBody` en CSV).
+- **En pratique dans un framework API moderne :** la sérialisation JSON et les réponses textuelles standard utilisent généralement UTF-8 par défaut. Il reste toutefois nécessaire de le préciser explicitement dès que vous écrivez manuellement un flux brut ou binaire (par exemple lors d'un export CSV en streaming).
 :::
 
-Côté serveur, Spring Boot renseigne automatiquement `application/json` sur un `@RestController` (et permet de le configurer finement avec `consumes` et `produces`, vus dans [Annotations Spring Web & formats](/formation-api-rest/api-rest/annotations/)). En Java EE (Servlet), on le définit directement sur `HttpServletResponse` :
-
-```java
-response.setContentType("text/html; charset=UTF-8");
-```
-
-*(Équivalent en deux appels : `response.setContentType("text/html");` suivi de `response.setCharacterEncoding("UTF-8");`.)*
+Côté serveur, un framework d'API REST positionne généralement `Content-Type: application/json` automatiquement dès qu'une route retourne des données structurées, et permet de déclarer explicitement les types MIME acceptés en entrée et produits en sortie (par exemple pour un export CSV ou PDF).
 
 ## Tester des requêtes HTTP en pratique
 
@@ -280,5 +274,5 @@ Observez le statut **`404 Not Found`** retourné par le serveur.
 </Tabs>
 
 :::note[Pour aller plus loin : appels depuis du code]
-Au-delà de ces tests manuels, les appels programmatiques depuis une application **Java** (`RestClient`, `HttpClient`) ou **JavaScript** (`fetch`) sont détaillés dans la page [Consommation d'une API REST](/formation-api-rest/api-rest/consommation-api-rest/).
+Au-delà de ces tests manuels, chaque langage dispose de clients HTTP standards ou dédiés pour appeler une API par programme (voir par exemple [Consommation d'une API REST](/formation-api-rest/api-rest/consommation-api-rest/)).
 :::

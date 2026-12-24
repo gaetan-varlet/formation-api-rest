@@ -111,6 +111,8 @@ Parcourez les 5 étapes ci-dessous pour comprendre comment on passe historiqueme
 - le **corps brut de la réponse** généré par le serveur et son rendu dans le navigateur.
 :::
 
+*(Côté Servlet Java EE, `response.setContentType("text/html; charset=UTF-8");` équivaut aux deux appels séparés `response.setContentType("text/html");` suivi de `response.setCharacterEncoding("UTF-8");` utilisés dans les exemples ci-dessous.)*
+
 <Tabs>
   <TabItem label="1. Servlet + JSP">
 

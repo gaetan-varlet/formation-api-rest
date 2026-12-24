@@ -50,6 +50,12 @@ Les annotations `@RequestMapping` / `@PostMapping` / `@GetMapping` disposent des
 - Si l'en-tête `Accept` demandé ne correspond pas à `produces` → erreur HTTP **`406 Not Acceptable`**.
 - Sans précision, aucune restriction de format n'est appliquée.
 
+Par défaut sur un `@RestController`, Spring Boot renseigne automatiquement `Content-Type: application/json` lorsqu'une méthode retourne un objet.
+
+:::tip[Encodage UTF-8 avec Spring Boot]
+Spring Boot gère déjà UTF-8 automatiquement lorsque votre endpoint retourne un objet ou une `String`. Il reste toutefois nécessaire de le préciser explicitement dès que vous écrivez directement dans `HttpServletResponse` ou pour un export brut (`byte[]`, flux `StreamingResponseBody` en CSV).
+:::
+
 ## Retourner un objet au format XML
 
 Par défaut, Spring Boot embarque Jackson uniquement pour le **JSON**. Pour exposer aussi du **XML** :
