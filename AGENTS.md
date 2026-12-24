@@ -107,6 +107,8 @@ Avant de présenter une solution Java / Spring Boot (annotation, bibliothèque, 
   2. Pour les **mises à jour majeures** (risque de *breaking changes*) : les signaler à l'utilisateur sans les appliquer automatiquement.
   3. Préparer un **commit dédié** (ex. `chore(deps): mise à jour des dépendances`), séparé des autres modifications.
   4. **Avant de commiter, demander à l'utilisateur de vérifier** (ex. via `pnpm preview` / `pnpm dev`) qu'il n'y a aucune régression visuelle ou fonctionnelle — **en précisant les paquets mis à jour (ancienne → nouvelle version), la nature des changements et les points prioritaires à contrôler** — **sauf** si l'absence de régression peut être garantie avec certitude sans vérification humaine (ex. correctif patch interne vérifié par build et contrôle du rendu généré).
+- **Version de `pnpm` (`packageManager`) :** lors d'une passe de mise à jour des dépendances, vérifier la dernière version stable publiée (`pnpm view pnpm version`) : appliquer les mises à jour mineures/patch dans `packageManager` (et resynchroniser `pnpm-lock.yaml`, `pnpm` 12+ basculant automatiquement sur la version déclarée) et signaler les versions majeures à l'utilisateur avant modification.
+- **GitHub Actions (`.github/workflows/*.yml`) :** `pnpm outdated` ne couvrant pas les workflows CI, vérifier également les versions majeures et éventuelles dépréciations de runtime (ex. Node.js) des actions (`actions/checkout`, `withastro/action`, `actions/deploy-pages`) et les signaler à l'utilisateur avant modification.
 
 ---
 
