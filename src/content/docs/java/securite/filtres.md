@@ -1,5 +1,5 @@
 ---
-title: "Filtres, CORS et intercepteurs"
+title: "Filtres et intercepteurs"
 ---
 
 Certaines responsabilités d'une API sont **transversales** à toutes les routes : journaliser les appels, compresser les réponses, gérer les appels multi-origines (CORS) ou contrôler la sécurité. Pour **mutualiser** ces traitements au lieu de les dupliquer dans chaque contrôleur, un serveur HTTP fait passer chaque appel par une **chaîne de filtres** : chacun peut agir **avant** le contrôleur (contrôler un accès, logger l'entrée) puis **après** (ajouter un en-tête, compresser la réponse, mesurer la durée).
@@ -118,50 +118,6 @@ public class ZipletConfig {
 
 </details>
 
-## CORS (*Cross-Origin Resource Sharing*)
-
-### Principe et requête préliminaire (*Preflight*)
-
-Par sécurité (*Same-Origin Policy*), un navigateur bloque les appels JavaScript émis vers une **origine différente** (protocole, domaine ou port distinct) de celle qui a servi la page web.
-
-Pour autoriser ces appels multi-origines, le serveur doit renvoyer des en-têtes **CORS** (en particulier `Access-Control-Allow-Origin`). Pour les requêtes non simples (avec en-tête `Authorization`, `Content-Type: application/json`, méthode `PUT`/`DELETE`…), le navigateur gère tout **automatiquement côté client** : il envoie d'abord une requête préliminaire **`OPTIONS`** (*preflight*) pour vérifier les droits, puis envoie la vraie requête si le serveur l'y autorise :
-
-![CORS : Preflight request](../../../../assets/images/cors-preflight.svg "CORS : Preflight request")
-
-### Configuration côté serveur avec Spring
-
-Il suffit de déclarer les origines front-end autorisées dans `application.properties`, puis d'exposer un bean `CorsConfigurationSource` (automatiquement pris en compte par `http.cors(Customizer.withDefaults())` dans `SecurityFilterChain`) :
-
-```properties title="application.properties"
-# URLs front-end autorisées à appeler l'API depuis un navigateur
-fr.insee.cors.authorized.urls=http://localhost:5173,http://localhost:3000
-```
-
-```java title="CorsConfig.java"
-@Slf4j
-@Configuration
-public class CorsConfig {
-
-    @Value("${fr.insee.cors.authorized.urls}")
-    private String[] urls;
-
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        log.info("URLs autorisées pour les appels CORS : {}", List.of(urls));
-
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of(urls)); // Origines autorisées
-        configuration.setAllowedMethods(List.of("*"));         // Méthodes HTTP autorisées
-        configuration.setAllowedHeaders(List.of("*"));         // En-têtes autorisés (ex. Authorization)
-        configuration.setMaxAge(3600L);                        // Durée de cache du preflight (1 h)
-
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
-    }
-}
-```
-
 ## Intercepter au niveau du contrôleur (`HandlerInterceptor`)
 
 Deux niveaux d'interception répondent à des besoins distincts : un **filtre bas niveau** agit sur la requête HTTP brute avant le routage (idéal pour sécurité, CORS, compression, logs globaux), alors qu'un **intercepteur applicatif** s'exécute après le routage, juste autour du contrôleur ciblé (utile quand on a besoin de connaître la méthode métier appelée ou ses annotations).
@@ -173,3 +129,7 @@ Avec Spring MVC, un **filtre Servlet** intervient au niveau Tomcat (avant Spring
    - **`postHandle(...)`** : exécutée **après** le contrôleur (avant le rendu éventuel d'une vue).
    - **`afterCompletion(...)`** : exécutée en toute fin de traitement de la requête (y compris en cas d'exception, utile pour nettoyer un `ThreadLocal` ou mesurer la durée totale).
 2. Enregistrez l'intercepteur auprès de Spring MVC en implémentant **`WebMvcConfigurer`** (`addInterceptors(InterceptorRegistry registry)`).
+
+:::note[Lien avec Spring Security]
+Spring Security s'appuie directement sur cette chaîne de filtres Servlet via un bean `SecurityFilterChain` exécuté avant vos contrôleurs. Avant de le configurer, découvrez les [Principes de sécurité](/formation-api-rest/java/securite/principes-securite/), puis leur mise en œuvre dans [Sécuriser son API avec Spring Security et Keycloak](/formation-api-rest/java/securite/spring-security-keycloak/).
+:::

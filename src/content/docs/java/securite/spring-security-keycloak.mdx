@@ -4,20 +4,11 @@ title: "Sécuriser son API avec Spring Security et Keycloak"
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Sécuriser une API REST consiste à répondre à deux questions distinctes : **qui appelle** (*authentification*, prouver une identité) et **que peut-il faire** (*autorisation*, contrôler les droits sur une route ou une donnée). Pour rester sans état (*stateless*) et facile à faire évoluer, une API délègue la gestion des utilisateurs à un fournisseur d'identité standard (OAuth2 / OpenID Connect) et vérifie un jeton signé sur chaque requête.
+Cette page met en œuvre l'approche **sans état (*stateless*) avec fournisseur d'identité OAuth2 / OpenID Connect** : l'API ne gère ni mots de passe ni sessions serveur, et vérifie un jeton signé (`Authorization: Bearer <jeton>`) sur chaque requête. Pour comprendre les autres options d'architecture (application web classique, `Basic`, `BFF`…) ainsi que les principes HTTP, CSRF et CORS, consultez d'abord [Principes de sécurité](/formation-api-rest/java/securite/principes-securite/).
 
-## L'authentification HTTP
+## Verrouillage par défaut au démarrage (Spring Security)
 
-Le protocole HTTP fournit le mécanisme standard de contrôle d'accès via l'en-tête **`Authorization`** :
-
-- **Basic (`username:password`) :** identifiants encodés en Base64 dans `Authorization: Basic ...`.
-- **Bearer (jeton) :** jeton d'accès transmis dans `Authorization: Bearer <token>`.
-
-![Authentification HTTP](../../../../assets/images/authentification.svg "Authentification HTTP")
-
-### Verrouillage par défaut au démarrage (Spring Security)
-
-Par sécurité (*fail-closed*), un framework de sécurité ferme tous les endpoints par défaut tant qu'aucune règle explicite n'est déclarée. En ajoutant simplement la dépendance Spring Security dans `pom.xml`, tous les endpoints sont immédiatement protégés par une authentification Basic par défaut (utilisateur `user` avec un mot de passe généré dans la console au démarrage) :
+Par sécurité (*fail-closed*), un framework de sécurité ferme tous les endpoints par défaut tant qu'aucune règle explicite n'est déclarée. En ajoutant simplement la dépendance Spring Security dans `pom.xml`, tous les endpoints sont immédiatement protégés par une authentification HTTP **Basic** par défaut (utilisateur `user` avec un mot de passe généré dans la console au démarrage) :
 
 ```xml title="pom.xml"
 <dependency>
@@ -28,17 +19,10 @@ Par sécurité (*fail-closed*), un framework de sécurité ferme tous les endpoi
 
 ## Déléguer l'authentification avec OAuth2 / OIDC (Keycloak)
 
-Dans une architecture **OAuth2 / OpenID Connect (OIDC)**, l'API REST adopte trois principes clés :
+Dans ce support, **Keycloak** est le fournisseur d'identité open source OAuth2 / OIDC retenu (interchangeable avec tout serveur conforme au standard). Côté Spring Boot, deux notions guident la configuration ci-dessous :
 
-- **Rôle *Resource Server* :** l'API ne gère ni mots de passe ni sessions serveur ; le client obtient un jeton **JWT** auprès du fournisseur d'identité et l'envoie dans l'en-tête HTTP `Authorization: Bearer <token>`.
-- **Validation locale (JWKS) :** l'API vérifie cryptographiquement la signature de chaque jeton grâce aux clés publiques publiées par le fournisseur d'identité, sans l'interroger à chaque requête.
-- **Sans session (*stateless*) et CSRF :** en l'absence de session serveur et de cookie d'authentification, la protection CSRF — conçue contre l'envoi automatique de cookies par le navigateur — n'a pas d'objet.
-
-Dans ce support, **Keycloak** est le fournisseur d'identité open source OIDC / OAuth2 retenu (interchangeable avec tout serveur conforme au standard) :
-
-```http
-Authorization: Bearer <token>
-```
+- ***Resource Server*** : rôle d'une API qui valide les jetons JWT reçus sans gérer de mots de passe ni de sessions serveur (et donc sans protection CSRF).
+- **JWKS** (*JSON Web Key Set*) : URL exposant les clés publiques du fournisseur d'identité, utilisée pour vérifier localement la signature de chaque jeton sans rappeler Keycloak à chaque requête.
 
 Pour récupérer un jeton de test manuellement : [outil de récupération de jeton Keycloak](https://outils-transverses.gitlab-pages.insee.fr/authentification/recuperation-token/).
 
@@ -89,7 +73,8 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
 
        @Bean
        public SecurityFilterChain filterChain(HttpSecurity http) {
-           // Active le CORS avant les contrôles de sécurité
+           // Active le filtre CORS avant l'authentification : traite directement les preflights OPTIONS
+           // (inutile d'ajouter requestMatchers(HttpMethod.OPTIONS).permitAll())
            http.cors(Customizer.withDefaults());
            // Protection CSRF inutile pour une API stateless sans authentification par cookie
            http.csrf(AbstractHttpConfigurer::disable);
@@ -117,7 +102,7 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
                .requestMatchers(HttpMethod.GET, "/", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                .requestMatchers(HttpMethod.GET, "/vins", "/vins/**").permitAll()
                .requestMatchers("/mon-nom").authenticated()
-               .requestMatchers("/environnement").hasRole("ADMIN_XXX");
+               .requestMatchers("/environnement").hasRole("ADMIN_TOUCAN");
 
            // Console H2 autorisée uniquement en local si activée
            if (h2ConsoleEnabled) {
@@ -132,8 +117,10 @@ Pour récupérer un jeton de test manuellement : [outil de récupération de jet
 
 </Steps>
 
-:::note[À propos de `@ConditionalOnProperty` et de Swagger]
+:::note[À propos de `@ConditionalOnProperty`, de CORS, de DPoP et de Swagger]
 - Si votre projet n'utilise **que** Keycloak, vous pouvez retirer l'annotation `@ConditionalOnProperty(...)` de `SecurityConfigurationKeycloakImpl` (sinon, pensez bien à définir `formationapirest.security=keycloak` dans `application.properties`, faute de quoi la classe ne sera pas chargée).
+- La ligne `http.cors(Customizer.withDefaults())` s'appuie sur le bean `CorsConfig` détaillé juste en dessous.
+- La ligne `.dPoP(Customizer.withDefaults())` active la vérification **DPoP** décrite dans [Principes de sécurité](/formation-api-rest/java/securite/principes-securite/#2-déléguer-à-un-serveur-dauthentification--jeton-dans-un-en-tête-http-approche-retenue-ici), en complément des jetons `Bearer` classiques.
 - Pour activer le bouton **Authorize** dans Swagger UI avec Keycloak, complétez `OpenApiConfiguration` comme indiqué dans [Documenter son API avec Swagger](/formation-api-rest/java/api-rest/swagger/#intégrer-lauthentification-oauth2--oidc-keycloak).
 :::
 
@@ -144,6 +131,40 @@ Toute route non déclarée explicitement doit tomber dans une règle par défaut
 - **`authorize.anyRequest().denyAll()`** : approche liste blanche stricte, adaptée aux petites API où chaque route est déclarée explicitement dans `SecurityConfiguration` (avec ou sans `@RolesAllowed` en complément).
 - **`authorize.anyRequest().authenticated()`** : adaptée à une API ouverte à tout utilisateur authentifié (par exemple tous les agents connectés), en gérant les droits fins sur chaque endpoint via `@RolesAllowed(...)`.
 - **`authorize.anyRequest().hasAnyRole("USER_APP", "ADMIN_APP")`** : adaptée à une API réservée à une population habilitée (seuls les utilisateurs possédant l'un des rôles de l'application entrent), tout en affinant les droits sur chaque endpoint via `@RolesAllowed("ADMIN_APP")`. Cette approche apporte une **défense en profondeur** appréciable : même en cas d'oubli d'une annotation sur un nouvel endpoint, aucun utilisateur extérieur aux rôles de l'application ne peut y accéder.
+
+## Configurer les origines autorisées (CORS)
+
+Pour autoriser les appels JavaScript depuis votre front-end (voir le principe dans [CORS (*Cross-Origin Resource Sharing*)](/formation-api-rest/java/securite/principes-securite/#cors-cross-origin-resource-sharing)), déclarez les origines autorisées dans `application.properties`, puis exposez un bean `CorsConfigurationSource` — automatiquement pris en compte par `http.cors(Customizer.withDefaults())` dans `SecurityFilterChain` :
+
+```properties title="application.properties"
+# URLs front-end autorisées à appeler l'API depuis un navigateur (éviter « * » en production)
+fr.insee.cors.authorized.urls=http://localhost:5173,http://localhost:3000
+```
+
+```java title="CorsConfig.java"
+@Slf4j
+@Configuration
+public class CorsConfig {
+
+    @Value("${fr.insee.cors.authorized.urls}")
+    private String[] urls;
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        log.info("URLs autorisées pour les appels CORS : {}", List.of(urls));
+
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOriginPatterns(List.of(urls)); // Origines autorisées
+        configuration.setAllowedMethods(List.of("*"));         // Méthodes HTTP autorisées
+        configuration.setAllowedHeaders(List.of("*"));         // En-têtes autorisés (ex. Authorization)
+        configuration.setMaxAge(3600L);                        // Durée de cache du preflight (1 h)
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+}
+```
 
 ## Exploiter les rôles et l'identité dans un contrôleur
 
@@ -231,13 +252,10 @@ public class SecurityConfigurationInMemoryImpl {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.cors(Customizer.withDefaults());
         http.csrf(AbstractHttpConfigurer::disable);
-        http.sessionManagement(session -> session
-            .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
-            .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         http.authorizeHttpRequests(authorize -> authorize
             .requestMatchers("/", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
             .requestMatchers("/h2-console/**").permitAll()
-            .requestMatchers(HttpMethod.OPTIONS).permitAll()
             .requestMatchers("/url1", "/url2").permitAll()
             .requestMatchers("/vins", "/vins/**").permitAll()
             .requestMatchers("/mon-nom").authenticated()
@@ -266,9 +284,7 @@ public class SecurityConfigurationNoSecurityImpl {
         http.cors(Customizer.withDefaults());
         http.csrf(AbstractHttpConfigurer::disable);
         http.headers(headers -> headers.frameOptions(FrameOptionsConfig::sameOrigin));
-        http.sessionManagement(session -> session
-            .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
-            .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         http.authorizeHttpRequests(authorize -> authorize.requestMatchers("/**").permitAll());
         return http.build();
     }

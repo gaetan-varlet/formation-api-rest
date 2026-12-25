@@ -229,10 +229,11 @@ export default defineConfig({
 								],
 							},
 							{
-								label: 'Sécurité & Filtres',
+								label: 'Filtres & Sécurité',
 								items: [
-									{ slug: 'java/securite/spring-security-keycloak' },
 									{ slug: 'java/securite/filtres' },
+									{ slug: 'java/securite/principes-securite' },
+									{ slug: 'java/securite/spring-security-keycloak' },
 									{ slug: 'java/securite/neutralisation-entrees' },
 								],
 							},
