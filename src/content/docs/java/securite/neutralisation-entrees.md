@@ -8,9 +8,9 @@ Dès qu'une saisie utilisateur est réinjectée dans un contexte interprété (c
 
 **Les risques concrets :**
 
-- **XSS stocké (*Stored Cross-Site Scripting*) :**
+- **Vol de jetons et prise de contrôle du compte (via une faille XSS stocké)** *(voir [Comprendre le risque XSS](/formation-api-rest/java/securite/principes-securite/#comprendre-le-risque-xss-injection-de-script))* :
   - Exécution de JavaScript arbitraire dans la session de la victime.
-  - Conséquences : vol de jetons d'authentification (cookies, tokens JWT) ou exécution d'actions au nom de l'utilisateur ou de l'administrateur.
+  - Conséquences : vol de jetons accessibles au JavaScript (ex. JWT en `localStorage`, cookies non `HttpOnly`) ou exécution d'actions au nom de l'utilisateur ou de l'administrateur.
 - **Hameçonnage interne (*Phishing*) et usurpation :**
   - Injection de faux blocs visuels, d'alertes ou de liens frauduleux au sein d'e-mails ou d'interfaces internes légitimes.
   - Exploitation de la confiance accordée au domaine expéditeur.
@@ -25,13 +25,13 @@ Dès qu'une saisie utilisateur est réinjectée dans un contexte interprété (c
 ```java
 // Le commentaire utilisateur est concaténé directement dans le corps HTML
 String message = "Statut : VALIDÉ<br/>"
-    + "Commentaire : " + nouvelEchange.getCommentaire() + "<br/>";
+    + "Commentaire : " + echange.getCommentaire() + "<br/>";
 ```
 
 **Saisie malveillante envoyée :**
 
 ```plaintext
-RAS.<br/><br/><b style="color:red">ALERTE SÉCURITÉ :</b> Veuillez vous reconnecter sur <a href="http://serveur-pirate.intra/login">le portail Analyzer</a> pour valider votre session.
+RAS.<br/><br/><b style="color:red">ALERTE SÉCURITÉ :</b> Veuillez vous reconnecter sur <a href="http://serveur-pirate.intra/login">le portail applicatif</a> pour valider votre session.
 ```
 
 **Impact visuel dans la boîte mail du destinataire :**
@@ -43,7 +43,7 @@ RAS.<br/><br/><b style="color:red">ALERTE SÉCURITÉ :</b> Veuillez vous reconne
 <div class="email-preview-body">
 Statut : VALIDÉ<br/>
 Commentaire : RAS.<br/><br/>
-<strong style="color: #dc2626;">ALERTE SÉCURITÉ :</strong> Veuillez vous reconnecter sur <span style="color: #2563eb; text-decoration: underline;">le portail Analyzer</span> pour valider votre session.
+<strong style="color: #dc2626;">ALERTE SÉCURITÉ :</strong> Veuillez vous reconnecter sur <span style="color: #2563eb; text-decoration: underline;">le portail applicatif</span> pour valider votre session.
 </div>
 </div>
 
@@ -55,7 +55,7 @@ Le mail provient du serveur officiel de l'application : l'attaque de phishing in
 <div class="email-preview-header"><strong>De :</strong> ne-pas-repondre@monappli.insee.fr &nbsp;·&nbsp; <strong>Objet :</strong> Mise à jour dossier</div>
 <div class="email-preview-body">
 Statut : VALIDÉ<br/>
-Commentaire : RAS.&lt;br/&gt;&lt;br/&gt;&lt;b style="color:red"&gt;ALERTE SÉCURITÉ :&lt;/b&gt; Veuillez vous reconnecter sur &lt;a href="http://serveur-pirate.intra/login"&gt;le portail Analyzer&lt;/a&gt; pour valider votre session.
+Commentaire : RAS.&lt;br/&gt;&lt;br/&gt;&lt;b style="color:red"&gt;ALERTE SÉCURITÉ :&lt;/b&gt; Veuillez vous reconnecter sur &lt;a href="http://serveur-pirate.intra/login"&gt;le portail applicatif&lt;/a&gt; pour valider votre session.
 </div>
 </div>
 
@@ -90,7 +90,7 @@ Problème résolu dans la balise <dependency>, version < 2.4 obligatoire.
 ```java
 import org.springframework.web.util.HtmlUtils;
 
-String commentaireSecurise = HtmlUtils.htmlEscape(nouvelEchange.getCommentaire());
+String commentaireSecurise = HtmlUtils.htmlEscape(echange.getCommentaire());
 String message = "Statut : VALIDÉ<br/>Commentaire : " + commentaireSecurise + "<br/>";
 ```
 

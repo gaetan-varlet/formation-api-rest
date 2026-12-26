@@ -124,10 +124,21 @@ Le cookie est bien **créé par le serveur légitime** (`ma-banque.fr`), puis m�
 - **Le navigateur ne l'envoie jamais automatiquement** lors d'une requête déclenchée par `site-piege.com`.
 - **Le faux site ne peut pas non plus lire ce jeton** pour l'utiliser lui-même : le navigateur cloisonne strictement chaque site (la mémoire JavaScript et le stockage de `ma-banque.fr` sont inaccessibles à `site-piege.com`).
 
-La seule façon pour un attaquant de voler ce jeton serait d'exécuter son code malveillant *à l'intérieur* de `ma-banque.fr` elle-même — c'est une autre attaque, appelée **XSS**, abordée dans la section suivante.
+La seule façon pour un attaquant de voler ce jeton serait d'exécuter son code malveillant *à l'intérieur* de `ma-banque.fr` elle-même — c'est une autre attaque, appelée **XSS**, expliquée juste ci-dessous.
 
 **En pratique :** sur une API sans état (*stateless*) authentifiée **uniquement** par en-tête `Authorization: Bearer` (sans cookie), la protection CSRF n'est **pas utile** et peut être désactivée côté serveur. Elle redevient en revanche indispensable dès qu'un cookie d'authentification est utilisé (même sur une API sans état).
 :::
+
+### Comprendre le risque XSS (injection de script)
+
+Contrairement au CSRF (où l'attaque part d'un *autre* site), une faille **XSS** (*Cross-Site Scripting*) permet à un attaquant d'injecter du code JavaScript malveillant **à l'intérieur même de votre vrai site** — par exemple via un commentaire ou un champ texte contenant `<script>...</script>` enregistré en base puis réaffiché tel quel aux autres utilisateurs.
+
+Comme ce script s'exécute *dans* votre site, le navigateur lui fait pleinement confiance : il peut lire tout ce qui est accessible au JavaScript (notamment le `localStorage`, pour voler un jeton non protégé) ou appeler votre API au nom de l'utilisateur connecté.
+
+Deux lignes de défense complémentaires s'appliquent :
+
+- **Neutraliser les saisies avant affichage** (échappement HTML ou assainissement) : voir les exemples concrets dans [Neutralisation des entrées utilisateur](/formation-api-rest/java/securite/neutralisation-entrees/).
+- **Limiter l'exposition des jetons côté navigateur** : ne jamais les stocker durablement dans `localStorage`, et privilégier le stockage en mémoire + **DPoP** ou un cookie **`HttpOnly`** *(détaillés ci-dessous)*.
 
 ### CORS (*Cross-Origin Resource Sharing*)
 
@@ -174,7 +185,7 @@ L'API confie l'authentification à un **fournisseur d'identité** spécialisé (
 
 - Le front JS transmet ce jeton à l'API dans un en-tête HTTP (`Authorization: Bearer <jeton>`).
 - L'API se contente de vérifier mathématiquement la signature du jeton grâce aux clés publiques publiées par le fournisseur d'identité : pas de session serveur, pas de cookie d'authentification, donc **pas de risque CSRF**.
-- **Point de vigilance côté front :** comme le code JavaScript manipule le jeton, il ne faut **pas** le stocker dans le `localStorage` du navigateur. En cas d'injection de script malveillant (faille **XSS**, *Cross-Site Scripting*), un attaquant pourrait lire ce stockage et voler le jeton. On privilégie le stockage en mémoire JavaScript (le temps de l'onglet), renforcé par **PKCE** et **DPoP** *(détaillés ci-dessous)*.
+- **Point de vigilance côté front :** comme le code JavaScript manipule le jeton, il ne faut **pas** le stocker dans le `localStorage` du navigateur. En cas de faille **XSS**, un attaquant pourrait lire ce stockage et voler le jeton. On privilégie le stockage en mémoire JavaScript (le temps de l'onglet), renforcé par **PKCE** et **DPoP** *(détaillés ci-dessous)*.
 
 <details>
 <summary>Pour aller plus loin : comment PKCE et DPoP renforcent cette approche</summary>
