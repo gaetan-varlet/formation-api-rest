@@ -73,10 +73,21 @@ Problème résolu dans la balise <dependency>, version < 2.4 obligatoire.
 
 **Rendu côté destinataire :**
 
-- **Sans échappement :** `Problème résolu dans la balise , version`
-  Le moteur HTML tente d'interpréter `<dependency>` et `< 2.4 obligatoire.` comme des balises et masque le contenu. Le message devient incompréhensible.
-- **Avec `HtmlUtils.htmlEscape` :** `Problème résolu dans la balise <dependency>, version < 2.4 obligatoire.`
-  Les caractères `<` et `>` sont encodés en `&lt;` et `&gt;` : le texte s'affiche exactement comme l'utilisateur l'a saisi.
+- **Sans échappement :**
+
+```plaintext
+Problème résolu dans la balise , version
+```
+
+Le moteur HTML tente d'interpréter `<dependency>` et `< 2.4 obligatoire.` comme des balises et masque le contenu. Le message devient incompréhensible.
+
+- **Avec `HtmlUtils.htmlEscape` :**
+
+```plaintext
+Problème résolu dans la balise <dependency>, version < 2.4 obligatoire.
+```
+
+Les caractères `<` et `>` sont encodés en `&lt;` et `&gt;` : le texte s'affiche exactement comme l'utilisateur l'a saisi.
 
 ## Deux stratégies : échapper ou assainir
 
